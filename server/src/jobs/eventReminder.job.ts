@@ -1,3 +1,4 @@
+import { logUnexpectedError } from '../utils/errors';
 import prisma from '../utils/prisma';
 import { sendOrderEmail, ticketEmailInclude } from '../utils/ticketEmail';
 
@@ -24,8 +25,8 @@ export async function sweepEventReminders(): Promise<number> {
       if (claimed.count === 0) continue;
       claimedCount++;
       await sendOrderEmail(order, true);
-    } catch {
-      console.error(`[event-reminder] Lỗi khi xử lý đơn ${order.id}`);
+    } catch (error) {
+      logUnexpectedError('event-reminder', error, [`[event-reminder] Lỗi khi xử lý đơn ${order.id}`]);
     }
   }
   return claimedCount;
@@ -39,7 +40,9 @@ export function startEventReminderJob(): NodeJS.Timeout {
     if (running) return;
     running = true;
     try { await sweepEventReminders(); }
-    catch { console.error('[event-reminder] Lỗi lượt quét nhắc lịch'); }
+    catch (error) {
+      logUnexpectedError('event-reminder', error, ['[event-reminder] Lỗi lượt quét nhắc lịch']);
+    }
     finally { running = false; }
   };
   void sweep();

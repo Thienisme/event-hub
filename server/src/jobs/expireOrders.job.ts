@@ -1,3 +1,4 @@
+import { logUnexpectedError } from '../utils/errors';
 import prisma from '../utils/prisma';
 import { notifyWaitlist, returnedQuantities } from '../utils/waitlistNotify';
 import { invalidateEventCache } from '../utils/cache';
@@ -58,15 +59,17 @@ export async function releaseExpiredOrders(): Promise<number> {
 
       if (!result) continue; // worker khác đã xử lý đơn này
 
-      void notifyWaitlist(result.returned).catch(() => console.error('[waitlist] Lỗi báo vé hết hạn'));
+      void notifyWaitlist(result.returned).catch((error) => {
+        logUnexpectedError('waitlist', error, ['[waitlist] Lỗi báo vé hết hạn']);
+      });
       releasedCount += 1;
       result.eventIds.forEach((eventId) => touchedEventIds.add(eventId));
     } catch (error) {
       // Một đơn lỗi không được làm chết cả lượt quét
-      console.error(
+      logUnexpectedError('expire-orders', error, [
         `[expire-orders] Lỗi khi xử lý đơn ${order.id}:`,
-        (error as Error).message
-      );
+        (error as Error).message,
+      ]);
     }
   }
 
@@ -93,7 +96,9 @@ export function startExpireOrdersJob(): NodeJS.Timeout {
         }
       })
       .catch((error) => {
-        console.error('[expire-orders] Lỗi lượt quét:', (error as Error).message);
+        logUnexpectedError('expire-orders', error, [
+          '[expire-orders] Lỗi lượt quét:', (error as Error).message,
+        ]);
       });
   };
 

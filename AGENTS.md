@@ -34,6 +34,7 @@ Hệ thống bán vé sự kiện: `client/` (Vue 3, Pinia, Tailwind, shadcn-vue
 | Cache, Redis | `server/src/utils/cache.ts`, `server/src/config/redis.ts` |
 | Validation, giới hạn dữ liệu | `server/src/utils/validation.ts`, `server/prisma/schema.prisma` |
 | Ảnh tải lên | `server/src/utils/storage.ts`, `server/src/controllers/upload.controller.ts` |
+| Giám sát lỗi Sentry | `server/src/config/sentry.ts`, `client/src/utils/sentry.ts` |
 | Lỗi và mã HTTP | `server/src/utils/errors.ts` |
 | Dữ liệu mẫu | `server/prisma/seed.ts` (admin), `server/prisma/seed-demo.ts` (demo) |
 | Client gọi API | `client/src/api/axios.ts`, `client/src/stores/` |
@@ -179,6 +180,11 @@ Chi tiết và cách test ở `docs/PAYMENTS.md`. Những điều không đượ
 - Doanh thu theo loại vé chia đều tổng tiền đơn cho từng vé (`COUNT(*) OVER (PARTITION BY orderId)`): đúng khi mỗi đơn một loại vé. **Làm "mua nhiều loại vé một đơn" thì phải xem lại cách chia này.**
 - Trả thêm `period` (kỳ hiện tại và kỳ liền trước cùng độ dài, dùng cho % tăng giảm ở ô số) và `byCategory` (doanh thu theo danh mục, toàn thời gian); sự kiện, loại vé, dòng soát vé có `category`.
 - Biểu đồ tự vẽ bằng SVG (`RevenueChart.vue`, `CategoryDonut.vue`, sparkline trong `StatTile.vue`), không thêm thư viện; một chuỗi số liệu màu `chart-1`, theo danh mục dùng tông danh mục, không dùng `brand`. Có tooltip chuột/phím mũi tên và bảng số liệu trong `<details>`.
+
+### Giám sát lỗi (Sentry)
+
+- Render dùng `SENTRY_DSN` cho server và truyền vào bản build Vue qua `VITE_SENTRY_DSN`. Thiếu DSN thì tắt. `SENTRY_ENVIRONMENT` mặc định theo `NODE_ENV` ở server và Vite mode ở client. Release dùng `RENDER_GIT_COMMIT` khi có.
+- Tắt PII mặc định và tracing. Loại body, cookie, header xác thực, query trong URL request và breadcrumb, cùng breadcrumb console. Client loại lỗi Axios có HTTP dưới 500 và request bị huỷ. Server bỏ qua lỗi 4xx thông thường.
 
 ### Xử lý lỗi
 

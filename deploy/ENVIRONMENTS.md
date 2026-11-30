@@ -40,6 +40,7 @@ Service `eventhub` → **Environment**. 🔒 là bí mật: chỉ nằm trên Re
 | `REDIS_URL` | `redis://red-…:6379`, chỉ dùng trong mạng nội bộ Render | Render tự nối từ `eventhub-redis` |
 | `STORAGE_DRIVER` | `db` | `render.yaml` |
 | `SERVE_CLIENT_DIR` | `/app/public` | `render.yaml` |
+| `SENTRY_DSN` | DSN dùng chung cho server và bản build Vue. Để trống thì tắt Sentry | Tự đặt (`sync: false`) |
 | `NODE_ENV` | `production` | `render.yaml` |
 | `TRUST_PROXY` | `1` (sau proxy của Render) | `render.yaml` |
 | `TZ` | `Asia/Ho_Chi_Minh` | `render.yaml` |
