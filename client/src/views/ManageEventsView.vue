@@ -16,6 +16,7 @@ import { useToastStore } from '../stores/toast';
 import apiClient from '../api/axios';
 import DataState from '../components/DataState.vue';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
+import AppPagination from '@/components/AppPagination.vue';
 import { APP_TIMEZONE, formatDateTime, formatPrice, getEventPhase } from '../utils/format';
 
 const router = useRouter();
@@ -136,25 +137,25 @@ onUnmounted(() => {
 
       <!-- Thẻ thống kê -->
       <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card class="shadow-none ring-0 border border-border bg-background rounded-lg gap-0 p-4">
+        <Card class="gap-0 p-4">
           <p class="text-xs text-muted-foreground">Sự kiện</p>
-          <p class="mt-1 break-words text-xl sm:text-2xl font-semibold tabular-nums text-foreground">{{ manageStore.stats?.events ?? '—' }}</p>
+          <p class="mt-1 break-words font-mono text-xl sm:text-2xl font-semibold tabular-nums text-foreground">{{ manageStore.stats?.events ?? '—' }}</p>
         </Card>
-        <Card class="shadow-none ring-0 border border-border bg-background rounded-lg gap-0 p-4">
+        <Card class="gap-0 p-4">
           <p class="text-xs text-muted-foreground">Sắp diễn ra</p>
-          <p class="mt-1 break-words text-xl sm:text-2xl font-semibold tabular-nums text-primary">
+          <p class="mt-1 break-words font-mono text-xl sm:text-2xl font-semibold tabular-nums text-primary">
             {{ manageStore.stats?.upcomingEvents ?? '—' }}
           </p>
         </Card>
-        <Card class="shadow-none ring-0 border border-border bg-background rounded-lg gap-0 p-4">
+        <Card class="gap-0 p-4">
           <p class="text-xs text-muted-foreground">Vé đã bán</p>
-          <p class="mt-1 break-words text-xl sm:text-2xl font-semibold tabular-nums text-foreground">
+          <p class="mt-1 break-words font-mono text-xl sm:text-2xl font-semibold tabular-nums text-foreground">
             {{ manageStore.stats?.soldTickets ?? '—' }}
           </p>
         </Card>
-        <Card class="shadow-none ring-0 border border-border bg-background rounded-lg gap-0 p-4">
+        <Card class="gap-0 p-4">
           <p class="text-xs text-muted-foreground">Doanh thu</p>
-          <p class="mt-1 break-words text-xl sm:text-2xl font-semibold tabular-nums text-foreground">
+          <p class="mt-1 break-words font-mono text-xl sm:text-2xl font-semibold tabular-nums text-foreground">
             {{ formatPrice(manageStore.stats?.revenue ?? 0) }}
           </p>
         </Card>
@@ -262,7 +263,7 @@ onUnmounted(() => {
                   </div>
                 </div>
 
-                <div class="flex flex-wrap items-center gap-2 sm:col-span-2 lg:col-span-1 lg:flex-nowrap">
+                <div class="flex flex-wrap items-center gap-2 border-t border-border pt-3 sm:col-span-2 lg:col-span-1 lg:flex-nowrap lg:border-t-0 lg:pt-0">
                   <Button as-child variant="outline" size="sm"><router-link
                     :to="{ name: 'CheckIn', params: { id: event.id } }"
                     ><ScanLine class="size-4" aria-hidden="true" />Soát vé</router-link></Button>
@@ -301,37 +302,16 @@ onUnmounted(() => {
       </div>
 
       <!-- Phân trang -->
-      <div
-        v-if="manageStore.totalPages > 1 && manageStore.events.length > 0"
-        class="flex flex-wrap items-center justify-between gap-3"
-      >
-        <p class="text-sm text-muted-foreground">
-          Tổng <strong class="text-foreground">{{ manageStore.total }}</strong> sự kiện
-        </p>
-
-        <div class="flex items-center gap-2">
-          <Button
-            type="button"
-            :disabled="manageStore.page === 1"
-            @click="changePage(manageStore.page - 1)"
-           variant="outline" size="sm">
-            Trước
-          </Button>
-
-          <span class="text-sm text-muted-foreground px-3">
-            Trang <strong class="text-foreground">{{ manageStore.page }}</strong>
-            / {{ manageStore.totalPages }}
-          </span>
-
-          <Button
-            type="button"
-            :disabled="manageStore.page === manageStore.totalPages"
-            @click="changePage(manageStore.page + 1)"
-           variant="outline" size="sm">
-            Sau
-          </Button>
-        </div>
-      </div>
+      <AppPagination
+        v-if="manageStore.events.length > 0"
+        :page="manageStore.page"
+        :total-pages="manageStore.totalPages"
+        :total="manageStore.total"
+        total-label="sự kiện"
+        :loading="manageStore.loading"
+        aria-label="Phân trang sự kiện của tôi"
+        @change="changePage"
+      />
     </div>
 
     <!-- Xác nhận xoá -->

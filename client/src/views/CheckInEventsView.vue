@@ -34,7 +34,7 @@ const events = computed(() => [...staffStore.myEvents].sort((a, b) => {
 </script>
 
 <template>
-  <main class="min-h-screen bg-surface px-4 py-8 sm:px-6 lg:px-8">
+  <div class="min-h-screen bg-surface px-4 py-8 sm:px-6 lg:px-8">
     <div class="mx-auto max-w-4xl space-y-6">
       <header class="space-y-2">
         <p class="flex items-center gap-2 text-sm font-medium text-primary"><ScanLine class="size-4" aria-hidden="true" />Nhân viên soát vé</p>
@@ -80,5 +80,5 @@ const events = computed(() => [...staffStore.myEvents].sort((a, b) => {
         </ul>
       </DataState>
     </div>
-  </main>
+  </div>
 </template>

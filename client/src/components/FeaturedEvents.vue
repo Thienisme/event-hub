@@ -109,13 +109,13 @@ onUnmounted(() => {
     aria-roledescription="carousel"
     aria-label="Sự kiện nổi bật"
     :aria-busy="loading"
-    class="relative isolate aspect-[4/5] overflow-hidden rounded-sm border border-border bg-background text-white sm:aspect-[16/9] lg:aspect-[21/9]"
+    class="dark relative isolate aspect-[4/5] overflow-hidden rounded-sm border border-border bg-surface text-foreground sm:aspect-[16/9] lg:aspect-[21/9]"
     @mouseenter="setHovered(true)"
     @mouseleave="setHovered(false)"
     @focusin="onFocusIn"
     @focusout="onFocusOut"
   >
-    <Skeleton v-if="loading" class="absolute inset-0 h-full w-full rounded-lg" />
+    <Skeleton v-if="loading" class="absolute inset-0 h-full w-full rounded-sm" />
     <template v-else>
       <article
         v-for="(event, index) in events"
@@ -126,7 +126,7 @@ onUnmounted(() => {
         :aria-hidden="index !== activeIndex"
         :inert="index !== activeIndex"
         :data-tone="event.category || undefined"
-        class="absolute inset-0 bg-background transition-opacity duration-500 motion-reduce:transition-none"
+        class="absolute inset-0 bg-surface transition-opacity duration-500 motion-reduce:transition-none"
         :class="index === activeIndex ? 'z-10 opacity-100' : 'pointer-events-none opacity-0'"
       >
         <img

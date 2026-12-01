@@ -155,7 +155,7 @@ async function cancel() {
 </script>
 
 <template>
-  <main class="min-h-screen bg-surface py-8 text-foreground sm:py-12">
+  <div class="min-h-screen bg-surface py-8 text-foreground sm:py-12">
     <div class="mx-auto max-w-6xl space-y-8 px-4 sm:px-6">
       <h1 class="text-3xl font-extrabold tracking-tight sm:text-4xl">Thanh toán</h1>
       <DataState :loading="loading" :error="loadError" error-title="Không tải được đơn hàng" @retry="load">
@@ -181,7 +181,7 @@ async function cancel() {
             <aside class="contents min-w-0 lg:order-2 lg:block lg:space-y-5" aria-labelledby="summary-heading">
               <Card :data-tone="event?.category || undefined" class="paper order-1 min-w-0 overflow-hidden rounded-sm gap-5 border-0 p-5 shadow-none ring-0 sm:p-6 lg:order-none">
                 <div class="relative -mx-5 -mt-5 bg-tone-soft sm:-mx-6 sm:-mt-6" :class="{ 'h-24': !event?.bannerUrl || imageFailed }">
-                  <img v-if="event?.bannerUrl && !imageFailed" :src="resolveMediaUrl(event.bannerUrl) ?? undefined" alt="" class="aspect-[16/9] w-full rounded-t-lg object-cover" @error="imageFailed = true" />
+                  <img v-if="event?.bannerUrl && !imageFailed" :src="resolveMediaUrl(event.bannerUrl) ?? undefined" alt="" class="aspect-[16/9] w-full rounded-t-sm object-cover" @error="imageFailed = true" />
                   <TicketDate :value="event?.startTime" :category="event?.category" class="absolute left-3 top-3" />
                 </div>
                 <h2 id="summary-heading" class="text-xl font-bold tracking-tight">Tóm tắt đơn</h2>
@@ -228,5 +228,5 @@ async function cancel() {
       </DataState>
     </div>
     <ConfirmDialog :open="cancelOpen" title="Huỷ đơn hàng?" message="Vé sẽ được trả lại cho sự kiện. Bạn không thể thanh toán đơn này nữa." confirm-label="Huỷ đơn" cancel-label="Giữ lại" danger :loading="busy" @cancel="cancelOpen = false" @confirm="cancel" />
-  </main>
+  </div>
 </template>

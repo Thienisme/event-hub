@@ -10,20 +10,22 @@ Hệ thống bán vé sự kiện full-stack, tập trung vào bài toán khó n
 
 **Khách hàng**
 - Đăng ký, đăng nhập JWT; xác minh email, quên và đặt lại mật khẩu qua email
-- Trang hồ sơ: đổi tên, ảnh đại diện, đổi mật khẩu (mọi phiên đăng nhập cũ bị đăng xuất ngay)
+- Trang hồ sơ: đổi tên, ảnh đại diện, đổi mật khẩu (mọi phiên đăng nhập cũ bị đăng xuất ngay); chọn chế độ **Sáng / Tối / Theo hệ thống**
 - Khám phá sự kiện: mục nổi bật, tìm kiếm, lọc theo danh mục, thành phố, khoảng ngày, khoảng giá; bộ lọc nằm trên URL nên chia sẻ được
 - Trang sự kiện có link dạng chữ (slug), ảnh xem trước khi chia sẻ, thêm vào lịch, thời gian mở bán
+- **Phòng chờ ảo** cho sự kiện mở bán vé hot (xếp hàng theo lượt, giới hạn số người mua cùng lúc)
 - Đặt vé giữ chỗ 10 phút, trang thanh toán riêng có đồng hồ đếm ngược
 - Thanh toán **VNPay, MoMo** (sandbox) hoặc giả lập; áp **mã giảm giá**
 - Email vé sau khi thanh toán, email nhắc lịch trước sự kiện 24 giờ
 - Hết vé thì vào **danh sách chờ**, có vé trả về thì được báo email
-- "Vé của tôi": mã QR từng vé, trạng thái đã check-in
+- "Vé của tôi": **mã QR động đổi mỗi 30 giây** (chống chụp màn hình), trạng thái đã check-in, **chuyển nhượng vé** cho tài khoản khác theo email (mã cũ mất hiệu lực ngay)
 
 **Nhà tổ chức**
-- Tạo, sửa, xoá sự kiện nhiều loại vé, chọn danh mục, tải banner (kéo thả, ảnh được làm sạch và nén WEBP)
+- Tạo, sửa, xoá sự kiện nhiều loại vé, chọn danh mục, tải banner (kéo thả, ảnh được làm sạch và nén WEBP); tuỳ chọn bật phòng chờ ảo và chế độ chỉ nhận QR động
 - Tạo mã giảm giá (phần trăm hoặc số tiền, giới hạn lượt, công khai hoặc ẩn)
-- **Soát vé ở cổng bằng camera quét QR** (có ô nhập mã tay dự phòng), thống kê số người đã vào
-- Thống kê doanh thu và số vé đã bán của sự kiện mình
+- Gán **nhân viên soát vé** theo từng sự kiện (chỉ quét vé và xem thống kê vào cổng, gỡ là mất quyền ngay)
+- **Soát vé ở cổng bằng camera quét QR** (hỗ trợ cả mã tĩnh và mã động 30 giây, có ô nhập mã tay dự phòng), thống kê số người đã vào
+- **Bảng điều khiển bán vé**: doanh thu theo ngày (7/30/90 ngày, so sánh kỳ trước), doanh thu theo danh mục, loại vé bán chạy và tỉ lệ vào cổng
 
 **Quản trị viên**
 - Tổng quan hệ thống, danh sách sự kiện
@@ -37,10 +39,13 @@ Mỗi chốt chặn dưới đây có bộ test tích hợp riêng; nhiều bộ
 | Bài toán | Cách giải quyết | Mã nguồn |
 |---|---|---|
 | Bán quá số vé khi nhiều người mua cùng lúc | `UPDATE` có điều kiện trong transaction, Redlock bên ngoài, `CHECK` ở database | `server/src/controllers/order.controller.ts` |
+| Phòng chờ ảo khi mở bán vé hot | Redis sorted set + Lua script nguyên khối cấp lượt theo giờ Redis, chặn ở cửa `createOrder` | `server/src/utils/waitingRoom.ts`, [`docs/WAITING-ROOM.md`](docs/WAITING-ROOM.md) |
 | Vòng đời đơn (xác nhận, huỷ, hết hạn, thanh toán) | Mỗi đường đổi trạng thái là `updateMany` có điều kiện, nên chỉ một đường thắng; job hết hạn trả vé trong transaction | `server/src/controllers/order.controller.ts`, `server/src/jobs/expireOrders.job.ts` |
 | Thanh toán bị gọi lại nhiều lần hoặc giả mạo | Khoá dòng thanh toán `FOR UPDATE`, so số tiền với lúc tạo, kiểm chữ ký bằng `timingSafeEqual`; tiền về khi đơn đã huỷ thì đánh dấu cần hoàn tiền | `server/src/payments/`, [`docs/PAYMENTS.md`](docs/PAYMENTS.md) |
 | Mã giảm giá bị dùng vượt lượt | Chiếm lượt bằng `UPDATE` có điều kiện, trả lượt trong cùng transaction khi huỷ hoặc hết hạn | `server/src/utils/orderInventory.ts` |
-| Một vé bị quét hai lần ở cổng | `updateMany` có điều kiện "chưa check-in"; 20 lượt quét đồng thời chỉ 1 lượt hợp lệ | `server/src/controllers/checkin.controller.ts` |
+| Một vé bị quét hai lần hoặc chụp màn hình QR | `updateMany` có điều kiện "chưa check-in"; QR động HMAC-SHA256 đổi mỗi 30 giây (cửa sổ ±1 step); 20 lượt quét đồng thời chỉ 1 lượt hợp lệ | `server/src/controllers/checkin.controller.ts` |
+| Chuyển nhượng vé tranh chấp với soát vé | `updateMany` có điều kiện theo `qrCode` + `holderId` + chưa check-in, sinh `qrCode` mới cùng lúc nên mã cũ chết ngay | `server/src/controllers/ticket.controller.ts` |
+| Nhân viên soát vé bị gỡ giữa chừng | Kiểm tra quyền từ `event_staff` thẳng DB mỗi request trước khi tra mã QR, gỡ là mất quyền ngay | `server/src/controllers/eventStaff.controller.ts` |
 | Token cũ còn dùng được sau khi đổi mật khẩu | `tokenVersion` trong JWT, thu hồi mọi phiên ngay | `server/src/middlewares/auth.middleware.ts` |
 | Quyền cũ nằm trong token sau khi bị hạ quyền | Đọc role từ database (cache 30 giây, xoá ngay khi đổi quyền), không tin role trong JWT | `server/src/utils/userState.ts` |
 | Mất admin cuối cùng | `SELECT ... FOR UPDATE` các dòng admin trong transaction, thử lại khi deadlock | `server/src/controllers/admin.controller.ts` |
@@ -147,9 +152,16 @@ npm run test:all   # terminal 2
 
 Server chạy ở cổng khác thì đặt `BASE_URL`, ví dụ `BASE_URL=http://localhost:5055/api npm run test:all`.
 
-`npm run test:all` chạy 20 bộ test tích hợp (đặt vé, thanh toán, mã giảm giá, soát vé, bảo mật JWT, tranh chấp quyền admin...). Server dùng để test nên chạy với `API_RATE_LIMIT_MAX=100000`, nếu không script phải chờ rate limit giữa các bộ.
+`npm run test:all` chạy 24 bộ test tích hợp (đặt vé, phòng chờ ảo, thanh toán, mã giảm giá, soát vé QR tĩnh/động, chuyển nhượng vé, nhân viên soát vé, bảng điều khiển, bảo mật JWT, tranh chấp quyền admin...). Server dùng để test nên chạy với `API_RATE_LIMIT_MAX=100000`, nếu không script phải chờ rate limit giữa các bộ.
 
-GitHub Actions chạy toàn bộ trên mỗi pull request với MySQL và Redis thật (khoảng 3,5 phút). `main` có branch protection: CI chưa xanh thì không merge được, và merge vào `main` thì Render tự deploy. Client mới chỉ được build, chưa có test tự động.
+Client có bộ test **E2E bằng Playwright** (`client/e2e/`) kiểm tra các luồng thật trên trình duyệt (đăng nhập, bộ lọc trang chủ, đặt vé & thanh toán giả lập, soát vé, chuyển nhượng vé, nhân viên soát vé, bảng điều khiển, phòng chờ ảo, hồ sơ, đổi chế độ màu):
+
+```bash
+cd client
+E2E_API_URL=http://localhost:5000/api npm run test:e2e
+```
+
+GitHub Actions chạy toàn bộ test tích hợp backend, build client và Playwright E2E trên mỗi pull request với MySQL và Redis thật. `main` có branch protection: CI chưa xanh thì không merge được, và merge vào `main` thì Render tự deploy.
 
 ## Chạy bằng Docker (production)
 
@@ -172,9 +184,10 @@ Client ở `http://localhost:8081`, health check ở `http://localhost:8081/api/
 ```bash
 cd server
 npm run seed:demo
+npm run seed:more   # tuỳ chọn: thêm 24 sự kiện, nhiều đơn hàng/vé và tài khoản demo (chỉ thêm, không xoá)
 ```
 
-Script tạo 3 tài khoản demo, 12 sự kiện và một số đơn hàng đã thanh toán. Chạy lại được (an toàn trên database dev), mỗi lần sẽ đặt lại sự kiện của 2 organizer demo.
+Script `seed:demo` tạo 3 tài khoản demo, 12 sự kiện và một số đơn hàng đã thanh toán. Chạy lại được (an toàn trên database dev), mỗi lần sẽ đặt lại sự kiện của 2 organizer demo. `seed:more` bổ sung thêm dữ liệu phong phú cho bảng điều khiển, lọc danh mục/thành phố và nhân viên soát vé.
 
 ```bash
 npm run seed:demo -- --purge-test --yes
@@ -190,13 +203,12 @@ Tài khoản demo (mật khẩu mặc định `demo12345`, tuỳ chỉnh qua `SE
 ## Giới hạn hiện tại
 
 - VNPay và MoMo mới chạy sandbox; đơn đã thanh toán chưa huỷ được, tiền về sau khi đơn hết hạn chỉ được đánh dấu cần hoàn tiền (chưa có luồng hoàn tiền).
-- Mỗi đơn chỉ một loại vé; chưa chọn ghế, chưa chuyển nhượng vé.
+- Mỗi đơn chỉ một loại vé; chưa có sơ đồ chọn ghế và bán lại vé.
 - Chưa có refresh token: phiên đăng nhập là JWT sống 1 ngày.
 - Hạn mức 100 vé mỗi sự kiện cho mỗi tài khoản (`MAX_TICKETS_PER_USER_PER_EVENT`), vẫn lách được bằng nhiều tài khoản.
 - Rate limit lưu trong RAM, chưa dùng chung được khi chạy nhiều instance. Đã hỗ trợ `TRUST_PROXY` khi chạy sau reverse proxy.
 - TiDB có thể tắt `CHECK` constraint, nên trên production lớp chống bán quá vé ở database có thể không có tác dụng (chốt chặn chính ở code vẫn còn).
 - Render free ngủ khi không có truy cập; UptimeRobot giữ thức nhưng không bảo đảm uptime.
-- Client chưa có test tự động.
 
 Các việc tiếp theo nằm trong [`docs/ROADMAP.md`](docs/ROADMAP.md).
 

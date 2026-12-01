@@ -14,6 +14,7 @@ import apiClient from '../api/axios';
 import { formatPrice, formatDateTime, getEventPhase, toAppDateTimeInput } from '../utils/format';
 import { categoryLabel } from '@/utils/categories';
 import AppAlert from '../components/AppAlert.vue';
+import ConfirmDialog from '../components/ConfirmDialog.vue';
 import EventActions from '../components/EventActions.vue';
 import EventBanner from '../components/EventBanner.vue';
 import { ArrowLeft, CalendarDays, MapPin, Clock, Minus, Plus, Pencil, Trash2, Ticket, TicketPercent, CircleAlert, Bell, ChevronDownIcon } from '@lucide/vue';
@@ -71,7 +72,11 @@ const errorMessage = ref('');
 const submittingId = ref<string | null>(null);
 
 const isDeleting = ref(false);
+const deleteDialogOpen = ref(false);
 const deleteError = ref('');
+const canManageEvent = computed(() =>
+  !!event.value && (authStore.isAdmin || (authStore.isOrganizer && event.value.organizerId === authStore.user?.id))
+);
 
 /**
  * Dữ liệu sự kiện đang xem nằm ở ref CỤC BỘ, không đọc từ
@@ -368,11 +373,7 @@ const handleBook = async (ticket: TicketType) => {
 
 const handleDelete = async () => {
   const id = event.value?.id;
-  if (!id) return;
-
-  if (!confirm(`Bạn có chắc muốn xóa sự kiện "${event.value?.title}"?`)) {
-    return;
-  }
+  if (!id || isDeleting.value) return;
 
   isDeleting.value = true;
   deleteError.value = '';
@@ -380,10 +381,13 @@ const handleDelete = async () => {
   try {
     // Dùng apiClient: tự gắn token + tự xử lý 401 (điều fetch trần không làm).
     await apiClient.delete(`/events/${id}`);
+    deleteDialogOpen.value = false;
+    toast.success('Đã xoá sự kiện!');
 
     // Quay về trang chủ sau khi xóa thành công
     router.push({ name: 'Home' });
   } catch (error: any) {
+    deleteDialogOpen.value = false;
     deleteError.value =
       error.response?.data?.message || 'Xóa sự kiện thất bại!';
   } finally {
@@ -423,8 +427,8 @@ const handleDelete = async () => {
     </div>
 
     <div v-else-if="event" class="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
-      <Button variant="link" class="mb-3 h-auto min-h-10 px-0 text-muted-foreground hover:text-primary" @click="router.push({ name: 'Home' })">
-        <ArrowLeft />Quay lại danh sách
+      <Button variant="outline" size="sm" class="mb-4" @click="router.push({ name: 'Home' })">
+        <ArrowLeft class="size-4" aria-hidden="true" />Quay lại danh sách
       </Button>
       <EventBanner :src="event.bannerUrl" :alt="event.title" class="rounded-lg [&>img]:aspect-video lg:[&>img]:aspect-[21/9]">
         <template #placeholder>
@@ -443,9 +447,9 @@ const handleDelete = async () => {
           <h1 class="break-words text-4xl font-extrabold leading-[0.95] sm:text-6xl [font-stretch:75%]">{{ event.title }}</h1>
           <EventActions :event="event" class="-ml-2" />
         </div>
-        <div v-if="authStore.isOrganizer" class="flex shrink-0 flex-wrap gap-2">
+        <div v-if="canManageEvent" class="flex shrink-0 flex-wrap gap-2">
           <Button as-child variant="outline" class="rounded-md"><router-link :to="{ name: 'EditEvent', params: { id: event.id } }"><Pencil />Chỉnh sửa sự kiện</router-link></Button>
-          <Button variant="destructive" class="rounded-md" :disabled="isDeleting" @click="handleDelete"><Trash2 />{{ isDeleting ? 'Đang xóa...' : 'Xóa sự kiện' }}</Button>
+          <Button variant="destructive" class="rounded-md" :disabled="isDeleting" @click="deleteDialogOpen = true"><Trash2 />{{ isDeleting ? 'Đang xóa...' : 'Xóa sự kiện' }}</Button>
         </div>
       </div>
       <AppAlert v-if="deleteError" :message="deleteError" type="error" class="mt-4" />
@@ -564,5 +568,15 @@ const handleDelete = async () => {
         <Button class="bg-brand text-brand-foreground hover:bg-brand/90" aria-controls="ticket-selection" @click="scrollToTickets">Chọn vé</Button>
       </div>
     </div>
+    <ConfirmDialog
+      :open="deleteDialogOpen"
+      title="Xoá sự kiện?"
+      :message="event ? `Sự kiện &quot;${event.title}&quot; sẽ bị xoá vĩnh viễn. Các vé đã bán sẽ không thể hoàn tiền tự động.` : ''"
+      confirm-label="Xoá sự kiện"
+      danger
+      :loading="isDeleting"
+      @confirm="handleDelete"
+      @cancel="deleteDialogOpen = false"
+    />
   </div>
 </template>

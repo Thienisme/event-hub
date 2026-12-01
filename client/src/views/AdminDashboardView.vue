@@ -6,6 +6,7 @@ import { Table, TableHeader, TableHead, TableBody, TableRow, TableCell } from '@
 import { RefreshCw, ScrollText, Users, CalendarDays, ShoppingCart, Wallet, Inbox } from '@lucide/vue';
 
 import OrderStatusBadge from '@/components/OrderStatusBadge.vue';
+import StatTile from '@/components/StatTile.vue';
 import { ref, onMounted, onUnmounted } from 'vue';
 import { useRouter } from 'vue-router';
 import apiClient from '../api/axios';
@@ -115,35 +116,30 @@ onUnmounted(() => inFlight?.abort());
         <div class="space-y-6">
           <!-- Thẻ số liệu -->
           <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-            <Card class="shadow-none ring-0 border border-border bg-background rounded-lg gap-0 p-5">
-              <div class="flex items-center justify-between gap-2"><p class="text-sm text-muted-foreground">Người dùng</p><Users class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" /></div>
-              <p class="mt-2 break-words text-2xl lg:text-3xl sm:text-4xl font-extrabold tabular-nums text-foreground">{{ (stats?.users ?? 0) + (stats?.organizers ?? 0) }}</p>
-              <p class="mt-1 text-xs text-muted-foreground">
-                {{ stats?.users ?? 0 }} khách hàng · {{ stats?.organizers ?? 0 }} ban tổ chức
-              </p>
-            </Card>
-
-            <Card class="shadow-none ring-0 border border-border bg-background rounded-lg gap-0 p-5">
-              <div class="flex items-center justify-between gap-2"><p class="text-sm text-muted-foreground">Sự kiện</p><CalendarDays class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" /></div>
-              <p class="mt-2 break-words text-2xl lg:text-3xl sm:text-4xl font-extrabold tabular-nums text-primary">{{ stats?.events ?? 0 }}</p>
-              <p class="mt-1 text-xs text-muted-foreground">đang có trên nền tảng</p>
-            </Card>
-
-            <Card class="shadow-none ring-0 border border-border bg-background rounded-lg gap-0 p-5">
-              <div class="flex items-center justify-between gap-2"><p class="text-sm text-muted-foreground">Đơn hàng</p><ShoppingCart class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" /></div>
-              <p class="mt-2 break-words text-2xl lg:text-3xl sm:text-4xl font-extrabold tabular-nums text-foreground">{{ stats?.orders ?? 0 }}</p>
-              <p class="mt-1 text-xs text-muted-foreground">
-                {{ stats?.confirmedOrders ?? 0 }} đã xác nhận
-              </p>
-            </Card>
-
-            <Card class="shadow-none ring-0 border border-border bg-background rounded-lg gap-0 p-5">
-              <div class="flex items-center justify-between gap-2"><p class="text-sm text-muted-foreground">Doanh thu</p><Wallet class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" /></div>
-              <p class="mt-2 break-words text-2xl lg:text-3xl sm:text-4xl font-extrabold tabular-nums text-foreground">
-                {{ formatPrice(stats?.revenue ?? 0) }}
-              </p>
-              <p class="mt-1 text-xs text-muted-foreground">từ đơn đã xác nhận</p>
-            </Card>
+            <StatTile
+              label="Người dùng"
+              :value="((stats?.users ?? 0) + (stats?.organizers ?? 0)).toLocaleString('vi-VN')"
+              :icon="Users"
+              :caption="`${stats?.users ?? 0} khách hàng · ${stats?.organizers ?? 0} ban tổ chức`"
+            />
+            <StatTile
+              label="Sự kiện"
+              :value="(stats?.events ?? 0).toLocaleString('vi-VN')"
+              :icon="CalendarDays"
+              caption="đang có trên nền tảng"
+            />
+            <StatTile
+              label="Đơn hàng"
+              :value="(stats?.orders ?? 0).toLocaleString('vi-VN')"
+              :icon="ShoppingCart"
+              :caption="`${stats?.confirmedOrders ?? 0} đã xác nhận`"
+            />
+            <StatTile
+              label="Doanh thu"
+              :value="formatPrice(stats?.revenue ?? 0)"
+              :icon="Wallet"
+              caption="từ đơn đã xác nhận"
+            />
           </div>
 
           <!-- Đơn hàng gần đây -->
@@ -156,24 +152,24 @@ onUnmounted(() => inFlight?.abort());
               <Inbox class="mx-auto mb-3 size-10 text-muted-foreground" aria-hidden="true" />Chưa có đơn hàng nào.
             </div>
 
-            <div v-else><div class="grid gap-3 p-4 md:hidden"><article v-for="order in stats.recentOrders" :key="order.id" class="rounded-lg border bg-background p-4 space-y-3 break-all">
-                    <div>
-                      #{{ order.id.slice(0, 8).toUpperCase() }}
-                    </div>
-                    <div>
-                      <p class="font-medium text-foreground">{{ order.user.fullName }}</p>
-                      <p class="text-xs text-muted-foreground">{{ order.user.email }}</p>
-                    </div>
-                    <div>
-                      {{ formatPrice(order.totalAmount) }}
-                    </div>
-                    <div>
-                      <OrderStatusBadge :status="order.status" />
-                    </div>
-                    <div>
-                      {{ formatDateTime(order.createdAt) }}
-                    </div>
-                  </article></div><div class="hidden md:block">
+            <div v-else>
+              <div class="grid gap-3 p-4 md:hidden">
+                <article v-for="order in stats.recentOrders" :key="order.id" class="min-w-0 rounded-lg border border-border bg-background p-4 space-y-3">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <span class="font-mono text-xs font-semibold tabular-nums text-foreground">#{{ order.id.slice(0, 8).toUpperCase() }}</span>
+                    <OrderStatusBadge :status="order.status" />
+                  </div>
+                  <div class="min-w-0">
+                    <p class="truncate text-sm font-medium text-foreground">{{ order.user.fullName }}</p>
+                    <p class="truncate text-xs text-muted-foreground">{{ order.user.email }}</p>
+                  </div>
+                  <div class="flex flex-wrap items-baseline justify-between gap-2 border-t border-border pt-2.5">
+                    <span class="font-mono text-sm font-semibold tabular-nums text-foreground">{{ formatPrice(order.totalAmount) }}</span>
+                    <span class="font-mono text-xs tabular-nums text-muted-foreground">{{ formatDateTime(order.createdAt) }}</span>
+                  </div>
+                </article>
+              </div>
+              <div class="hidden md:block">
               <Table class="w-full table-fixed text-sm [&_td]:whitespace-normal [&_td]:break-words [&_th]:whitespace-normal">
                 <TableHeader class="bg-surface text-left text-xs uppercase tracking-wide text-muted-foreground">
                   <TableRow>
