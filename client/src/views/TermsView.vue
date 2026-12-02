@@ -79,7 +79,7 @@ const sections = [
 </script>
 
 <template>
-  <main class="max-w-3xl mx-auto px-4 sm:px-6 py-10 sm:py-14 text-foreground">
+  <div class="max-w-3xl mx-auto px-4 sm:px-6 py-10 sm:py-14 text-foreground">
     <header class="space-y-3">
       <p class="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Thông tin sử dụng</p>
       <h1 class="text-3xl sm:text-4xl font-extrabold tracking-tight">Điều khoản sử dụng</h1>
@@ -105,5 +105,5 @@ const sections = [
         <li v-for="item in section.items" :key="item">{{ item }}</li>
       </ul>
     </section>
-  </main>
+  </div>
 </template>

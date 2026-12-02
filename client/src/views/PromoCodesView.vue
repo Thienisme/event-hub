@@ -10,6 +10,7 @@ import { Badge } from '@/components/ui/badge';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import DateTimePicker from '@/components/DateTimePicker.vue';
+import ToggleSwitch from '@/components/ToggleSwitch.vue';
 import DataState from '@/components/DataState.vue';
 import ConfirmDialog from '@/components/ConfirmDialog.vue';
 import apiClient from '@/api/axios';
@@ -249,7 +250,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <main class="min-h-screen bg-surface px-4 py-8 sm:px-6 lg:px-8">
+  <div class="min-h-screen bg-surface px-4 py-8 sm:px-6 lg:px-8">
     <div class="mx-auto max-w-6xl space-y-6">
       <Button as-child variant="outline" size="sm">
         <router-link :to="{ name: 'MyEvents' }"><ArrowLeft class="size-4" aria-hidden="true" />Sự kiện của tôi</router-link>
@@ -344,9 +345,12 @@ onUnmounted(() => {
             <p v-if="fieldErrors.endsAt" class="text-xs text-danger">{{ fieldErrors.endsAt }}</p>
           </div>
 
-          <div class="space-y-2 sm:col-span-2">
-            <div class="flex items-center gap-2"><input id="promo-public" v-model="form.isPublic" type="checkbox" class="size-4 accent-primary" aria-describedby="promo-public-hint" /><Label for="promo-public">Hiện công khai cho khách</Label></div>
-            <p id="promo-public-hint" class="text-xs text-muted-foreground">Khách thấy và chạm để áp ở trang thanh toán. Tắt nếu mã chỉ dành cho người bạn gửi riêng.</p>
+          <div class="flex items-start justify-between gap-4 sm:col-span-2">
+            <div class="space-y-1">
+              <Label for="promo-public" class="leading-6">Hiện công khai cho khách</Label>
+              <p id="promo-public-hint" class="text-xs text-muted-foreground">Khách thấy và chạm để áp ở trang thanh toán. Tắt nếu mã chỉ dành cho người bạn gửi riêng.</p>
+            </div>
+            <ToggleSwitch id="promo-public" v-model="form.isPublic" described-by="promo-public-hint" class="mt-0.5" />
           </div>
           <div class="sm:col-span-2 sm:justify-self-end">
             <Button type="submit" :disabled="creating">
@@ -468,5 +472,5 @@ onUnmounted(() => {
       @confirm="confirmDelete"
       @cancel="pendingDelete = null"
     />
-  </main>
+  </div>
 </template>

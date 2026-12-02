@@ -160,7 +160,7 @@ function resultClass(scan: CheckInResponse): string {
 </script>
 
 <template>
-  <main class="min-h-screen bg-surface px-4 py-8 sm:px-6 lg:px-8">
+  <div class="min-h-screen bg-surface px-4 py-8 sm:px-6 lg:px-8">
     <div class="mx-auto max-w-6xl space-y-6">
       <Button as-child variant="outline" size="sm">
         <router-link v-if="authStore.isOrganizer" :to="{ name: 'MyEvents' }"><ArrowLeft class="size-4" aria-hidden="true" />Sự kiện của tôi</router-link>
@@ -169,7 +169,15 @@ function resultClass(scan: CheckInResponse): string {
       <header class="space-y-2">
         <p class="text-sm font-medium text-primary">Soát vé QR</p>
         <h1 class="break-words text-3xl sm:text-4xl font-extrabold tracking-tight">{{ stats?.eventTitle || 'Soát vé sự kiện' }}</h1>
-        <p v-if="stats" class="text-xl font-semibold tabular-nums">Đã vào cổng: {{ stats.checkedIn }} / {{ stats.total }}</p>
+        <div v-if="stats" class="max-w-sm space-y-2 pt-1">
+          <div class="flex items-baseline justify-between gap-3">
+            <p class="font-mono text-xl font-semibold tabular-nums">Đã vào cổng: {{ stats.checkedIn }} / {{ stats.total }}</p>
+            <span v-if="stats.total > 0" class="font-mono text-xs text-muted-foreground tabular-nums">{{ Math.round((stats.checkedIn / stats.total) * 100) }}%</span>
+          </div>
+          <div class="h-1.5 w-full overflow-hidden rounded-full bg-muted" aria-hidden="true">
+            <div class="h-full rounded-full bg-success transition-[width] duration-200" :style="{ width: `${stats.total > 0 ? Math.min(100, Math.round((stats.checkedIn / stats.total) * 100)) : 0}%` }" />
+          </div>
+        </div>
         <p v-else-if="statsLoading" class="text-muted-foreground">Đang tải thống kê...</p>
         <div v-if="statsError" role="alert" class="space-y-2">
           <p class="text-sm text-danger">{{ statsError }}</p>
@@ -224,5 +232,5 @@ function resultClass(scan: CheckInResponse): string {
         </div>
       </div>
     </div>
-  </main>
+  </div>
 </template>

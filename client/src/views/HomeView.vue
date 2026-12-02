@@ -6,6 +6,7 @@ import { useAuthStore } from '../stores/auth';
 import EventCard from '../components/EventCard.vue';
 import FeaturedEvents from '../components/FeaturedEvents.vue';
 import EventRow from '../components/EventRow.vue';
+import AppPagination from '@/components/AppPagination.vue';
 import DatePicker from '@/components/DatePicker.vue';
 import { CalendarSearch, CircleAlert, Plus, SlidersHorizontal, X } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
@@ -94,6 +95,7 @@ const pricePresets = [
   { label: '200.000đ – 500.000đ', minPrice: '200000', maxPrice: '500000' },
   { label: 'Trên 500.000đ', minPrice: '500000', maxPrice: '' },
 ];
+const cityPresets = ['Hà Nội', 'TP.HCM', 'Đà Nẵng', 'Huế', 'Đà Lạt', 'Nha Trang', 'Cần Thơ'];
 const chipClass = 'h-8 rounded-full border px-3 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-ring';
 const chipState = (selected: boolean) => selected ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-background hover:bg-muted';
 const formatPrice = (value: string) => value === '' ? '' : value.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
@@ -293,8 +295,8 @@ onUnmounted(() => {
             <template v-if="status === 'ended'">Những đêm<br>đã <span class="text-brand">qua.</span></template>
             <template v-else>Chọn một đêm,<br>xé một <span class="text-brand">tấm vé.</span></template>
           </h1>
-          <div class="flex flex-wrap items-center gap-3">
-            <Button v-if="authStore.isOrganizer" class="shrink-0" @click="router.push({ name: 'CreateEvent' })"><Plus class="size-4" aria-hidden="true" />Tạo sự kiện</Button>
+          <div v-if="authStore.isOrganizer" class="flex flex-wrap items-center gap-3">
+            <Button class="shrink-0" @click="router.push({ name: 'CreateEvent' })"><Plus class="size-4" aria-hidden="true" />Tạo sự kiện</Button>
           </div>
         </div>
         <p class="font-mono text-xs font-semibold uppercase leading-5 tracking-widest text-muted-foreground md:text-right">
@@ -305,17 +307,7 @@ onUnmounted(() => {
 
       <FeaturedEvents v-if="!hasActiveFilters && status === 'upcoming' && currentPage === 1" />
 
-      <template v-if="!hasActiveFilters && !discoveryFailed">
-        <EventRow title="Diễn ra tuần này" :events="highlights.thisWeek" :loading="discoveryLoading" show-all @view-all="selectDiscovery()" />
-        <EventRow title="Sắp hết vé" :events="highlights.almostSoldOut" :loading="discoveryLoading" />
-        <EventRow title="Mới mở bán" :events="highlights.newlyOnSale" :loading="discoveryLoading" />
-      </template>
-      <section id="all-events" ref="resultsSection" aria-label="Danh sách sự kiện" :aria-busy="eventStore.loading || !loaded" class="scroll-mt-32 space-y-6">
-        <div class="flex flex-wrap items-center justify-between gap-4">
-          <h2 class="text-xl sm:text-2xl font-bold tracking-tight">{{ hasActiveFilters ? 'Kết quả tìm kiếm' : 'Tất cả sự kiện' }}<span v-if="total !== null && !eventStore.loading && !errorMessage" class="ml-2 text-sm font-normal tabular-nums text-muted-foreground">({{ total.toLocaleString('vi-VN') }})</span></h2>
-          <Tabs :model-value="status" @update:model-value="changeStatus"><TabsList aria-label="Trạng thái sự kiện" class="h-10 sm:h-9"><TabsTrigger value="upcoming">Sắp diễn ra</TabsTrigger><TabsTrigger value="ended">Đã kết thúc</TabsTrigger></TabsList></Tabs>
-        </div>
-      <div class="min-w-0 space-y-3 border-b border-border bg-surface py-3">
+      <div class="min-w-0 space-y-3 border-y border-border bg-surface py-3">
         <div class="flex min-w-0 items-start gap-2 sm:gap-3">
           <div class="flex min-w-0 flex-1 gap-2 overflow-x-auto pb-1 pr-6 [mask-image:linear-gradient(to_right,black_85%,transparent)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:flex-wrap md:overflow-visible md:pb-0 md:pr-0 md:[mask-image:none]" role="group" aria-label="Danh mục sự kiện">
             <button type="button" :aria-pressed="filters.category === ''" class="h-9 shrink-0 whitespace-nowrap rounded-full border px-4 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-ring" :class="filters.category === '' ? 'bg-primary text-primary-foreground border-primary' : 'border-border bg-background hover:bg-muted'" @click="filters.category = ''; handleSearchInput()">Tất cả</button>
@@ -328,6 +320,12 @@ onUnmounted(() => {
             <PopoverContent align="end" class="flex w-[22rem] max-w-[calc(100vw-2rem)] max-h-[min(80dvh,var(--reka-popover-content-available-height))] flex-col gap-0 p-0 shadow-none border border-border" aria-label="Bộ lọc sự kiện" @interact-outside="keepCalendarOpen">
               <!-- Bảng co theo khoảng trống còn lại trên màn hình: phần giữa cuộn, hàng nút luôn hiện (màn hình thấp từng che mất "Xoá bộ lọc"). -->
               <div class="min-h-0 flex-1 overflow-y-auto divide-y divide-border">
+                <div class="p-4 space-y-3">
+                  <h3 class="text-sm font-semibold">Thành phố</h3>
+                  <div class="flex flex-wrap gap-2" role="group" aria-label="Chọn nhanh thành phố">
+                    <button v-for="city in cityPresets" :key="city" type="button" :class="[chipClass, chipState(filters.location === city)]" :aria-pressed="filters.location === city" @click="filters.location = filters.location === city ? '' : city; handleSearchInput()">{{ city }}</button>
+                  </div>
+                </div>
                 <div class="p-4 space-y-3">
                   <h3 class="text-sm font-semibold">Thời gian</h3>
                   <div class="flex flex-wrap gap-2" role="group" aria-label="Thời gian nhanh">
@@ -369,6 +367,17 @@ onUnmounted(() => {
         </div>
       </div>
 
+      <template v-if="!hasActiveFilters && !discoveryFailed">
+        <EventRow title="Diễn ra tuần này" :events="highlights.thisWeek" :loading="discoveryLoading" show-all @view-all="selectDiscovery()" />
+        <EventRow title="Sắp hết vé" :events="highlights.almostSoldOut" :loading="discoveryLoading" />
+        <EventRow title="Mới mở bán" :events="highlights.newlyOnSale" :loading="discoveryLoading" />
+      </template>
+      <section id="all-events" ref="resultsSection" aria-label="Danh sách sự kiện" :aria-busy="eventStore.loading || !loaded" class="scroll-mt-32 space-y-6">
+        <div class="flex flex-wrap items-center justify-between gap-4">
+          <h2 class="text-xl sm:text-2xl font-bold tracking-tight">{{ hasActiveFilters ? 'Kết quả tìm kiếm' : 'Tất cả sự kiện' }}<span v-if="total !== null && !eventStore.loading && !errorMessage" class="ml-2 text-sm font-normal tabular-nums text-muted-foreground">({{ total.toLocaleString('vi-VN') }})</span></h2>
+          <Tabs :model-value="status" @update:model-value="changeStatus"><TabsList aria-label="Trạng thái sự kiện" class="h-10 sm:h-9"><TabsTrigger value="upcoming">Sắp diễn ra</TabsTrigger><TabsTrigger value="ended">Đã kết thúc</TabsTrigger></TabsList></Tabs>
+        </div>
+
         <p class="sr-only" role="status">{{ eventStore.loading || !loaded ? 'Đang tìm sự kiện...' : errorMessage ? 'Không tải được danh sách sự kiện.' : `Tìm thấy ${total ?? 0} sự kiện. Trang ${currentPage}.` }}</p>
         <div v-if="eventStore.loading || !loaded" class="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" role="status" aria-label="Đang tải sự kiện">
           <Card v-for="n in 8" :key="n" aria-hidden="true" class="shadow-none ring-0 border border-border bg-background gap-0 rounded-lg py-0">
@@ -395,11 +404,14 @@ onUnmounted(() => {
         </div>
       </section>
 
-      <nav v-if="totalPages > 1 && !errorMessage" aria-label="Phân trang sự kiện" class="flex flex-wrap items-center justify-center gap-3 pt-2 sm:gap-4">
-        <Button variant="outline" class="min-h-11" @click="changePage(currentPage - 1)" :disabled="currentPage === 1 || eventStore.loading">Trang trước</Button>
-        <span class="text-sm text-muted-foreground tabular-nums">Trang <strong class="font-semibold text-foreground">{{ currentPage }}</strong> / {{ totalPages }}</span>
-        <Button variant="outline" class="min-h-11" @click="changePage(currentPage + 1)" :disabled="currentPage === totalPages || eventStore.loading">Trang sau</Button>
-      </nav>
+      <AppPagination
+        v-if="!errorMessage"
+        :page="currentPage"
+        :total-pages="totalPages"
+        :loading="eventStore.loading"
+        aria-label="Phân trang sự kiện"
+        @change="changePage"
+      />
     </div>
   </div>
 </template>

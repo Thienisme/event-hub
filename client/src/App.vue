@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
-import { ChevronDown, LogOut, UserRound, Ticket, Menu, X } from '@lucide/vue';
+import { ChevronDown, LogOut, UserRound, Ticket, Menu, X, MailWarning } from '@lucide/vue';
 import { computed, ref, watch, onMounted, onUnmounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useAuthStore } from './stores/auth';
@@ -13,6 +13,7 @@ import ThemeToggle from './components/ThemeToggle.vue';
 
 const resendBusy = ref(false);
 const resendMessage = ref('');
+const verifyBannerDismissed = ref(false);
 async function resendEmail() {
   resendBusy.value = true;
   try {
@@ -95,10 +96,10 @@ const handleLogout = () => {
 <template>
   <div class="min-h-screen flex flex-col bg-surface">
     <a href="#main-content" class="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-md focus:bg-primary focus:px-4 focus:py-3 focus:text-sm focus:font-medium focus:text-primary-foreground focus:outline-2 focus:outline-offset-2 focus:outline-ring">Đến nội dung chính</a>
-    <header v-if="showNavbar" ref="headerRef" class="bg-background border-b border-border sticky top-0 z-10 px-4 sm:px-6 lg:px-8">
+    <header v-if="showNavbar" ref="headerRef" class="bg-background border-b border-border sticky top-0 z-40 px-4 sm:px-6 lg:px-8">
       <nav class="max-w-6xl mx-auto h-16 flex items-center justify-between gap-3">
-        <router-link :to="{ name: 'Home' }" class="shrink-0 text-xl font-extrabold text-foreground">
-          Event<span class="text-foreground">Hub</span>
+        <router-link :to="{ name: 'Home' }" class="shrink-0 text-xl font-extrabold tracking-tight text-foreground rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring">
+          EventHub
         </router-link>
 
         <HeaderSearch v-if="route.name !== 'Checkout'" class="hidden max-w-xl flex-1 md:flex" />
@@ -157,7 +158,6 @@ const handleLogout = () => {
           <template v-else><Button variant="ghost" as-child class="px-2"><router-link :to="{ name: 'Login' }">Đăng nhập</router-link></Button><Button as-child class="px-2"><router-link :to="{ name: 'Register' }">Đăng ký</router-link></Button></template>
         </div>
       </nav>
-      <HeaderSearch v-if="route.name !== 'Checkout'" class="mb-3 w-full md:hidden" />
 
       <div v-if="mobileOpen && authStore.isAuthenticated" id="mobile-navigation" class="md:hidden absolute inset-x-0 top-full max-h-[calc(100dvh-4rem)] overflow-y-auto border-b border-border bg-background px-4 py-3">
         <div class="flex min-w-0 items-center gap-3 border-b border-border pb-3 mb-2">
@@ -176,24 +176,31 @@ const handleLogout = () => {
         <button type="button" class="mt-3 flex min-h-11 w-full items-center rounded-lg px-3 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground" @click="handleLogout">Đăng xuất</button>
       </div>
     </header>
+    <div v-if="showNavbar && route.name !== 'Checkout'" class="border-b border-border bg-background px-4 py-2.5 sm:px-6 md:hidden">
+      <HeaderSearch class="w-full" />
+    </div>
 
-    <div v-if="authStore.isAuthenticated && authStore.user?.emailVerifiedAt === null" class="border-b border-border bg-muted px-4 py-3 text-sm">
-      <div class="max-w-6xl mx-auto flex flex-wrap items-center gap-3">
-        <span>Email chưa được xác minh</span>
-        <Button variant="outline" size="sm" :disabled="resendBusy" @click="resendEmail">{{ resendBusy ? 'Đang gửi...' : 'Gửi lại email' }}</Button>
-        <span role="status" class="text-muted-foreground">{{ resendMessage }}</span>
+    <div v-if="authStore.isAuthenticated && authStore.user?.emailVerifiedAt === null && !verifyBannerDismissed" class="border-b border-border bg-muted px-4 py-2.5 text-sm sm:px-6 lg:px-8">
+      <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-3">
+          <span class="inline-flex items-center gap-2 font-medium text-foreground"><MailWarning class="size-4 shrink-0 text-warning" aria-hidden="true" />Email chưa được xác minh</span>
+          <Button variant="outline" size="sm" :disabled="resendBusy" @click="resendEmail">{{ resendBusy ? 'Đang gửi...' : 'Gửi lại email' }}</Button>
+          <span role="status" class="text-muted-foreground">{{ resendMessage }}</span>
+        </div>
+        <button type="button" aria-label="Ẩn thông báo xác minh email" class="flex size-8 shrink-0 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-background hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring" @click="verifyBannerDismissed = true">
+          <X class="size-4" aria-hidden="true" />
+        </button>
       </div>
     </div>
     <main id="main-content" tabindex="-1" class="flex-1">
       <RouterView />
     </main>
-    <footer v-if="showNavbar" class="site-footer border-t border-border bg-surface text-foreground px-4 sm:px-6 lg:px-8">
+    <footer v-if="showNavbar" class="site-footer border-t border-border bg-background text-foreground px-4 sm:px-6 lg:px-8">
       <div class="max-w-6xl mx-auto">
-        <div class="py-12 sm:py-16 grid gap-x-8 gap-y-10 grid-cols-2 md:grid-cols-5">
+        <div class="py-12 sm:py-14 grid gap-x-8 gap-y-10 grid-cols-2 md:grid-cols-5">
           <div class="col-span-2">
-            <router-link to="/" class="inline-block text-3xl font-extrabold tracking-tight rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground">EventHub<span aria-hidden="true" class="text-foreground/50">.</span></router-link>
-            <p class="mt-4 text-sm text-foreground/70 leading-6 max-w-xs">Nền tảng khám phá và đặt vé sự kiện: hoà nhạc, hội thảo, workshop và hơn thế nữa.</p>
-            <p class="mt-6 border-l border-foreground/30 pl-3 text-sm font-medium leading-6">Mỗi tấm vé, một trải nghiệm.</p>
+            <router-link to="/" class="inline-block text-2xl font-extrabold tracking-tight rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground">EventHub</router-link>
+            <p class="mt-3 text-sm text-muted-foreground leading-6 max-w-xs">Nền tảng khám phá, đặt vé và soát vé QR trực tuyến cho hoà nhạc, hội thảo, thể thao, workshop và lễ hội.</p>
           </div>
           <div>
             <h2 class="text-sm font-semibold">Khám phá</h2>
@@ -208,8 +215,12 @@ const handleLogout = () => {
           <div>
             <h2 class="text-sm font-semibold">Ban tổ chức</h2>
             <ul class="mt-4 space-y-3 text-sm">
-              <li><router-link to="/events/create" class="text-muted-foreground hover:text-foreground transition-colors">Tạo sự kiện</router-link></li>
-              <li><router-link to="/my-events" class="text-muted-foreground hover:text-foreground transition-colors">Quản lý sự kiện</router-link></li>
+              <template v-if="authStore.isOrganizer">
+                <li><router-link to="/events/create" class="text-muted-foreground hover:text-foreground transition-colors">Tạo sự kiện</router-link></li>
+                <li><router-link to="/my-events" class="text-muted-foreground hover:text-foreground transition-colors">Quản lý sự kiện</router-link></li>
+                <li><router-link :to="{ name: 'SalesDashboard' }" class="text-muted-foreground hover:text-foreground transition-colors">Bảng điều khiển</router-link></li>
+              </template>
+              <li v-else-if="!authStore.isAuthenticated"><router-link :to="{ name: 'Login' }" class="text-muted-foreground hover:text-foreground transition-colors">Đăng nhập ban tổ chức</router-link></li>
               <li><router-link to="/faq#ban-to-chuc" class="text-muted-foreground hover:text-foreground transition-colors">Câu hỏi cho ban tổ chức</router-link></li>
             </ul>
           </div>
@@ -222,9 +233,9 @@ const handleLogout = () => {
             </ul>
           </div>
         </div>
-        <div class="border-t border-foreground/20 py-6 flex flex-col sm:flex-row gap-3 justify-between text-xs text-foreground/60 leading-5">
-          <p>© {{ currentYear }} EventHub. Dự án demo, thanh toán là giả lập.</p>
-          <p>Giờ hiển thị theo múi giờ Việt Nam (GMT+7)</p>
+        <div class="border-t border-border py-6 flex flex-col sm:flex-row gap-3 justify-between text-xs text-muted-foreground leading-5">
+          <p>© {{ currentYear }} EventHub. Mọi quyền được bảo lưu.</p>
+          <p class="font-mono">Múi giờ Việt Nam (GMT+7)</p>
         </div>
       </div>
     </footer>

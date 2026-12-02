@@ -81,7 +81,7 @@ const sparkline = computed(() => {
 </script>
 
 <template>
-  <main class="min-h-screen bg-surface px-4 py-8 sm:px-6 lg:px-8">
+  <div class="min-h-screen bg-surface px-4 py-8 sm:px-6 lg:px-8">
     <div class="mx-auto max-w-6xl space-y-6">
       <Button as-child variant="outline" size="sm">
         <router-link :to="{ name: 'MyEvents' }"><ArrowLeft class="size-4" aria-hidden="true" />Sự kiện của tôi</router-link>
@@ -279,5 +279,5 @@ const sparkline = computed(() => {
         </div>
       </DataState>
     </div>
-  </main>
+  </div>
 </template>

@@ -114,7 +114,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <main class="mx-auto max-w-3xl space-y-6 px-4 py-8 sm:px-6 sm:py-12">
+  <div class="mx-auto max-w-3xl space-y-6 px-4 py-8 sm:px-6 sm:py-12">
     <p class="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Phòng chờ ảo</p>
     <h1 class="break-words text-xl font-bold tracking-tight sm:text-2xl">{{ event?.title || 'Đang tải sự kiện…' }}</h1>
     <EventBanner v-if="event" :src="event.bannerUrl" :alt="event.title" class="aspect-[3/1] w-full rounded-lg object-cover" />
@@ -140,5 +140,5 @@ onUnmounted(() => {
         <Button variant="outline" class="w-full sm:w-auto" :disabled="busy || !event" @click="leave">Rời hàng</Button>
       </CardContent>
     </Card>
-  </main>
+  </div>
 </template>

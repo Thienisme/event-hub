@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { ArrowLeft, Plus, Trash2 } from '@lucide/vue';
 import DateTimePicker from '@/components/DateTimePicker.vue';
+import ToggleSwitch from '@/components/ToggleSwitch.vue';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { Skeleton } from '@/components/ui/skeleton';
 import { EVENT_CATEGORIES, type EventCategory } from '@/utils/categories';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
@@ -16,7 +18,7 @@ import { useEventStore } from '../stores/event';
 import apiClient from '../api/axios';
 import AppAlert from '../components/AppAlert.vue';
 import BannerUploader from '../components/BannerUploader.vue';
-import { toAppDateTimeInput, fromAppDateTimeInput } from '../utils/format';
+import { toAppDateTimeInput, fromAppDateTimeInput, formatPrice } from '../utils/format';
 import type { EventItem, TicketType } from '../stores/event';
 
 interface TicketTypeForm {
@@ -206,25 +208,37 @@ const removeTicketType = (index: number) => {
   ticketTypes.value.splice(index, 1);
 };
 
+const scrollToTop = () => {
+  window.scrollTo({
+    top: 0,
+    behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+  });
+};
+
+const showValidationError = (msg: string) => {
+  errorMessage.value = msg;
+  scrollToTop();
+};
+
 const handleSubmit = async () => {
   if (!Number.isInteger(queueActiveLimit.value) || queueActiveLimit.value < 1 || queueActiveLimit.value > 10000) {
-    errorMessage.value = 'Số người được mua cùng lúc phải là số nguyên từ 1 đến 10000!';
+    showValidationError('Số người được mua cùng lúc phải là số nguyên từ 1 đến 10000!');
     return;
   }
   if (!category.value || !title.value || !location.value || !startTime.value || !endTime.value) {
-    errorMessage.value = 'Vui lòng nhập đầy đủ các trường bắt buộc!';
+    showValidationError('Vui lòng nhập đầy đủ các trường bắt buộc!');
     return;
   }
 
   // Thời gian kết thúc phải SAU thời gian bắt đầu. Server đã chặn (400), nhưng
   // báo lỗi ngay ở form thì nhanh hơn là gửi đi rồi mới nhận lỗi từ server.
   if (new Date(endTime.value).getTime() <= new Date(startTime.value).getTime()) {
-    errorMessage.value = 'Thời gian kết thúc phải sau thời gian bắt đầu!';
+    showValidationError('Thời gian kết thúc phải sau thời gian bắt đầu!');
     return;
   }
 
   if (ticketTypes.value.some(t => t.saleEnd && ((t.saleStart && t.saleEnd <= t.saleStart) || t.saleEnd > endTime.value))) {
-    errorMessage.value = 'Thời gian ngừng bán phải sau mở bán và không sau khi sự kiện kết thúc!';
+    showValidationError('Thời gian ngừng bán phải sau mở bán và không sau khi sự kiện kết thúc!');
     return;
   }
 
@@ -238,7 +252,7 @@ const handleSubmit = async () => {
   );
 
   if (oversizedTicket) {
-    errorMessage.value = `Tổng tiền của loại vé "${oversizedTicket.name}" vượt quá giới hạn ${LIMITS.MAX_ORDER_AMOUNT.toLocaleString('vi-VN')} của một đơn hàng!`;
+    showValidationError(`Tổng tiền của loại vé "${oversizedTicket.name}" vượt quá giới hạn ${LIMITS.MAX_ORDER_AMOUNT.toLocaleString('vi-VN')} của một đơn hàng!`);
     return;
   }
 
@@ -288,8 +302,7 @@ const handleSubmit = async () => {
       }
     }
   } catch (error: any) {
-    errorMessage.value =
-      error.response?.data?.message || 'Thao tác thất bại, vui lòng thử lại!';
+    showValidationError(error.response?.data?.message || 'Thao tác thất bại, vui lòng thử lại!');
   } finally {
     isLoading.value = false;
   }
@@ -309,7 +322,9 @@ onUnmounted(() => {
   <div class="min-h-screen bg-surface pb-16">
     <div class="mx-auto max-w-3xl px-4 py-8">
       <div class="mb-4 flex justify-start">
-        <Button variant="ghost" class="px-0 text-sm text-muted-foreground hover:text-foreground" @click="router.push({ name: 'Home' })"><ArrowLeft class="size-4" aria-hidden="true" />Quay lại</Button>
+        <Button as-child variant="outline" size="sm">
+          <router-link :to="{ name: 'MyEvents' }"><ArrowLeft class="size-4" aria-hidden="true" />Sự kiện của tôi</router-link>
+        </Button>
       </div>
       <AppAlert :message="errorMessage" type="error" class="mb-4" />
       <AppAlert :message="successMessage" type="success" class="mb-4" />
@@ -317,11 +332,20 @@ onUnmounted(() => {
         <h1 class="text-3xl sm:text-4xl font-extrabold tracking-tight">{{ isEditMode ? 'Chỉnh sửa sự kiện' : 'Tạo sự kiện mới' }}</h1>
         <p class="mt-2 text-sm text-muted-foreground">Điền thông tin, thời gian tổ chức và các loại vé cho sự kiện của bạn.</p>
       </div>
-      <Card class="rounded-lg border border-border bg-background shadow-none ring-0">
+      <Card v-if="isLoadingEvent" role="status" aria-label="Đang tải dữ liệu sự kiện">
+        <CardContent class="space-y-6">
+          <span class="sr-only">Đang tải dữ liệu sự kiện...</span>
+          <div class="space-y-3"><Skeleton class="h-4 w-32" /><Skeleton class="h-10 w-full" /></div>
+          <div class="space-y-3"><Skeleton class="h-4 w-28" /><Skeleton class="h-10 w-full" /></div>
+          <div class="space-y-3"><Skeleton class="h-4 w-24" /><Skeleton class="h-28 w-full" /></div>
+          <div class="grid grid-cols-1 gap-4 md:grid-cols-2"><Skeleton class="h-10 w-full" /><Skeleton class="h-10 w-full" /></div>
+        </CardContent>
+      </Card>
+      <Card v-else>
         <CardContent>
           <form @submit.prevent="handleSubmit" class="space-y-6">
             <section class="space-y-4" aria-labelledby="general-heading">
-              <h2 id="general-heading" class="text-sm font-semibold">Thông tin chung</h2>
+              <h2 id="general-heading" class="text-base font-semibold tracking-tight">Thông tin chung</h2>
               <div class="space-y-2">
                 <Label for="event-title">Tiêu đề *</Label>
                 <Input id="event-title" v-model="title" required :maxlength="LIMITS.TITLE" placeholder="Nhập tiêu đề sự kiện" />
@@ -346,13 +370,13 @@ onUnmounted(() => {
             </section>
             <Separator />
             <section class="space-y-4" aria-labelledby="banner-heading">
-              <h2 id="banner-heading" class="text-sm font-semibold">Ảnh banner</h2>
+              <h2 id="banner-heading" class="text-base font-semibold tracking-tight">Ảnh banner</h2>
               <!-- bannerUrl giữ kiểu string; quy đổi chuỗi rỗng sang null cho BannerUploader. -->
               <BannerUploader :model-value="bannerUrl || null" @update:model-value="v => (bannerUrl = v ?? '')" @uploading="v => (isUploadingBanner = v)" />
             </section>
             <Separator />
             <section class="space-y-4" aria-labelledby="time-heading">
-              <h2 id="time-heading" class="text-sm font-semibold">Thời gian</h2>
+              <h2 id="time-heading" class="text-base font-semibold tracking-tight">Thời gian</h2>
               <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <div class="space-y-2">
                   <Label for="event-start">Thời gian bắt đầu *</Label>
@@ -366,7 +390,7 @@ onUnmounted(() => {
             </section>
             <Separator />
             <section class="space-y-4" aria-labelledby="tickets-heading">
-              <h2 id="tickets-heading" class="text-sm font-semibold">Loại vé</h2>
+              <h2 id="tickets-heading" class="text-base font-semibold tracking-tight">Loại vé</h2>
               <div v-if="ticketTypes.length === 0" class="rounded-lg border border-dashed py-6 text-center text-sm text-muted-foreground">Chưa có loại vé nào</div>
               <div v-for="(ticket, index) in ticketTypes" :key="ticket.id ?? index" class="space-y-4 rounded-lg border p-4">
                 <div class="flex items-center justify-between gap-2">
@@ -380,11 +404,12 @@ onUnmounted(() => {
                   </div>
                   <div class="space-y-2">
                     <Label :for="`ticket-price-${index}`">Giá (VNĐ)</Label>
-                    <Input :id="`ticket-price-${index}`" v-model.number="ticket.price" type="number" min="0" step="0.01" :max="LIMITS.PRICE" />
+                    <Input :id="`ticket-price-${index}`" v-model.number="ticket.price" type="number" min="0" step="0.01" :max="LIMITS.PRICE" class="font-mono tabular-nums" />
+                    <p class="font-mono text-xs text-muted-foreground tabular-nums">{{ Number(ticket.price) > 0 ? formatPrice(ticket.price) : 'Miễn phí' }}</p>
                   </div>
                   <div class="space-y-2">
                     <Label :for="`ticket-quantity-${index}`">Số lượng</Label>
-                    <Input :id="`ticket-quantity-${index}`" v-model.number="ticket.totalQuantity" type="number" min="1" :max="LIMITS.QUANTITY" />
+                    <Input :id="`ticket-quantity-${index}`" v-model.number="ticket.totalQuantity" type="number" min="1" :max="LIMITS.QUANTITY" class="font-mono tabular-nums" />
                   </div>
                 </div>
                 <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -402,25 +427,28 @@ onUnmounted(() => {
             </section>
             <Separator />
             <section class="space-y-4" aria-labelledby="queue-settings-title">
-              <h2 id="queue-settings-title" class="text-xl font-bold tracking-tight">Phòng chờ</h2>
-              <div class="flex items-start gap-3">
-                <input id="queue-enabled" v-model="queueEnabled" type="checkbox" class="mt-1 size-4 accent-primary" />
-                <Label for="queue-enabled" class="leading-6">Bật phòng chờ cho sự kiện đông người mua</Label>
+              <h2 id="queue-settings-title" class="text-base font-semibold tracking-tight">Phòng chờ</h2>
+              <div class="flex items-start justify-between gap-4">
+                <div class="space-y-1">
+                  <Label for="queue-enabled" class="leading-6">Bật phòng chờ cho sự kiện đông người mua</Label>
+                  <p class="text-xs text-muted-foreground">Xếp hàng công bằng khi mở bán vé hot, tránh nghẽn hệ thống.</p>
+                </div>
+                <ToggleSwitch id="queue-enabled" v-model="queueEnabled" class="mt-0.5" />
               </div>
               <div v-if="queueEnabled" class="space-y-2">
                 <Label for="queue-active-limit">Số người được mua cùng lúc</Label>
-                <Input id="queue-active-limit" v-model.number="queueActiveLimit" type="number" min="1" max="10000" step="1" required />
+                <Input id="queue-active-limit" v-model.number="queueActiveLimit" type="number" min="1" max="10000" step="1" required class="font-mono tabular-nums" />
               </div>
             </section>
             <Separator />
             <section class="space-y-4" aria-labelledby="dynamic-qr-title">
-              <h2 id="dynamic-qr-title" class="text-xl font-bold tracking-tight">Soát vé</h2>
-              <div class="flex items-start gap-3">
-                <input id="dynamic-qr-only" v-model="dynamicQrOnly" type="checkbox" class="mt-1 size-4 accent-primary" />
+              <h2 id="dynamic-qr-title" class="text-base font-semibold tracking-tight">Soát vé</h2>
+              <div class="flex items-start justify-between gap-4">
                 <div class="space-y-1">
                   <Label for="dynamic-qr-only" class="leading-6">Chỉ nhận mã QR động</Label>
                   <p class="text-xs text-muted-foreground">Mã tĩnh in trong email sẽ không soát được. Bật khi khách đã quen mở vé trên điện thoại.</p>
                 </div>
+                <ToggleSwitch id="dynamic-qr-only" v-model="dynamicQrOnly" class="mt-0.5" />
               </div>
             </section>
             <Separator />

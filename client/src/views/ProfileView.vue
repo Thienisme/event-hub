@@ -11,6 +11,7 @@ import PasswordInput from '@/components/PasswordInput.vue';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
+import { Skeleton } from '@/components/ui/skeleton';
 
 const auth = useAuthStore();
 const toast = useToastStore();
@@ -116,7 +117,25 @@ async function savePassword() {
       <h1 class="text-3xl sm:text-4xl font-extrabold tracking-tight text-foreground">Hồ sơ của tôi</h1>
       <p class="mt-2 text-sm text-muted-foreground">Cập nhật diện mạo, thông tin cá nhân và bảo mật tài khoản.</p>
     </div>
-    <p v-if="loading" role="status" class="text-sm text-muted-foreground">Đang tải hồ sơ...</p>
+    <div v-if="loading" role="status" aria-label="Đang tải hồ sơ" class="space-y-6">
+      <span class="sr-only">Đang tải hồ sơ...</span>
+      <Card>
+        <CardContent class="space-y-6">
+          <div class="flex items-center gap-5 border-b border-border pb-6">
+            <Skeleton class="size-20 shrink-0 rounded-full" />
+            <div class="flex-1 space-y-2"><Skeleton class="h-4 w-32" /><Skeleton class="h-3 w-56" /><Skeleton class="h-9 w-28" /></div>
+          </div>
+          <div class="space-y-3"><Skeleton class="h-4 w-24" /><Skeleton class="h-10 w-full" /><Skeleton class="h-9 w-32" /></div>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardContent class="space-y-4">
+          <Skeleton class="h-5 w-36" />
+          <Skeleton class="h-10 w-full" />
+          <Skeleton class="h-10 w-full" />
+        </CardContent>
+      </Card>
+    </div>
     <div v-else-if="!auth.user" class="space-y-3">
       <p role="alert" class="text-sm text-danger">Không thể tải hồ sơ. Vui lòng thử lại.</p>
       <Button variant="outline" @click="loadProfile">Thử lại</Button>

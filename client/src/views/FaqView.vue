@@ -102,7 +102,7 @@ const groups = [
 </script>
 
 <template>
-  <main class="max-w-3xl mx-auto px-4 sm:px-6 py-10 sm:py-14 text-foreground">
+  <div class="max-w-3xl mx-auto px-4 sm:px-6 py-10 sm:py-14 text-foreground">
     <header class="space-y-3">
       <p class="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Hỗ trợ sử dụng</p>
       <h1 class="text-3xl sm:text-4xl font-extrabold tracking-tight">Câu hỏi thường gặp</h1>
@@ -129,5 +129,5 @@ const groups = [
         <RouterLink to="/privacy" class="text-foreground underline underline-offset-4">Chính sách bảo mật</RouterLink>.
       </p>
     </aside>
-  </main>
+  </div>
 </template>

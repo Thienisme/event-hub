@@ -16,6 +16,7 @@ import type { AdminUser, UserRole, RoleFilter, StatusFilter } from '../stores/ad
 import { useAuthStore } from '../stores/auth';
 import DataState from '../components/DataState.vue';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
+import AppPagination from '@/components/AppPagination.vue';
 import { formatDateTime } from '../utils/format';
 
 const router = useRouter();
@@ -129,27 +130,27 @@ watch(
 
       <!-- Thẻ thống kê nhanh -->
       <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <Card class="shadow-none ring-0 border border-border bg-background rounded-lg gap-0 p-4">
+        <Card class="gap-0 p-4">
           <p class="text-xs text-muted-foreground">Tổng tài khoản</p>
-          <p class="mt-1 break-words text-xl sm:text-2xl font-semibold tabular-nums text-foreground">
+          <p class="mt-1 break-words font-mono text-xl sm:text-2xl font-semibold tabular-nums text-foreground">
             {{ adminStore.stats?.total ?? '—' }}
           </p>
         </Card>
-        <Card class="shadow-none ring-0 border border-border bg-background rounded-lg gap-0 p-4">
+        <Card class="gap-0 p-4">
           <p class="text-xs text-muted-foreground">Đang hoạt động</p>
-          <p class="mt-1 break-words text-xl sm:text-2xl font-semibold tabular-nums text-success">
+          <p class="mt-1 break-words font-mono text-xl sm:text-2xl font-semibold tabular-nums text-success">
             {{ adminStore.stats?.active ?? '—' }}
           </p>
         </Card>
-        <Card class="shadow-none ring-0 border border-border bg-background rounded-lg gap-0 p-4">
+        <Card class="gap-0 p-4">
           <p class="text-xs text-muted-foreground">Bị khoá</p>
-          <p class="mt-1 break-words text-xl sm:text-2xl font-semibold tabular-nums text-danger">
+          <p class="mt-1 break-words font-mono text-xl sm:text-2xl font-semibold tabular-nums text-danger">
             {{ adminStore.stats?.locked ?? '—' }}
           </p>
         </Card>
-        <Card class="shadow-none ring-0 border border-border bg-background rounded-lg gap-0 p-4">
+        <Card class="gap-0 p-4">
           <p class="text-xs text-muted-foreground">Quản trị viên</p>
-          <p class="mt-1 break-words text-xl sm:text-2xl font-semibold tabular-nums text-primary">
+          <p class="mt-1 break-words font-mono text-xl sm:text-2xl font-semibold tabular-nums text-primary">
             {{ adminStore.stats?.byRole?.ADMIN ?? '—' }}
           </p>
         </Card>
@@ -360,37 +361,16 @@ watch(
       </Card>
 
       <!-- Phân trang -->
-      <div
-        v-if="adminStore.totalPages > 1 && adminStore.users.length > 0"
-        class="flex flex-wrap items-center justify-between gap-3"
-      >
-        <p class="text-sm text-muted-foreground">
-          Tổng <strong class="text-foreground">{{ adminStore.total }}</strong> tài khoản
-        </p>
-
-        <div class="flex items-center gap-2">
-          <Button
-            type="button"
-            :disabled="adminStore.page === 1"
-            @click="changePage(adminStore.page - 1)"
-           variant="outline" size="sm">
-            Trước
-          </Button>
-
-          <span class="text-sm text-muted-foreground px-3">
-            Trang <strong class="text-foreground">{{ adminStore.page }}</strong>
-            / {{ adminStore.totalPages }}
-          </span>
-
-          <Button
-            type="button"
-            :disabled="adminStore.page === adminStore.totalPages"
-            @click="changePage(adminStore.page + 1)"
-           variant="outline" size="sm">
-            Sau
-          </Button>
-        </div>
-      </div>
+      <AppPagination
+        v-if="adminStore.users.length > 0"
+        :page="adminStore.page"
+        :total-pages="adminStore.totalPages"
+        :total="adminStore.total"
+        total-label="tài khoản"
+        :loading="adminStore.loading"
+        aria-label="Phân trang người dùng"
+        @change="changePage"
+      />
     </div>
 
     <!-- Hộp thoại xác nhận khoá/mở khoá -->

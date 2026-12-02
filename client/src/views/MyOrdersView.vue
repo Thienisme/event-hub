@@ -18,6 +18,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
+import AppPagination from '@/components/AppPagination.vue';
 import DynamicTicketQr from '../components/DynamicTicketQr.vue';
 import TransferTicketDialog from '../components/TransferTicketDialog.vue';
 
@@ -298,7 +299,7 @@ const copyOrderId = async (id: string) => {
 </script>
 
 <template>
-  <main class="min-h-screen bg-surface px-4 py-8 text-foreground sm:px-6 sm:py-12">
+  <div class="min-h-screen bg-surface px-4 py-8 text-foreground sm:px-6 sm:py-12">
     <div class="mx-auto max-w-6xl space-y-8">
       <header>
         <h1 class="text-3xl sm:text-4xl font-extrabold tracking-tight">Vé của tôi</h1>
@@ -370,7 +371,7 @@ const copyOrderId = async (id: string) => {
             </section>
             <article v-for="order in visibleOrders" :data-tone="isClosed(order) ? undefined : eventOf(order)?.category" :id="`order-${order.id}`" :key="order.id" class="paper group relative min-w-0 scroll-mt-6 rounded-sm">
               <div class="grid min-w-0 sm:grid-cols-[176px_minmax(0,1fr)_200px]">
-                <div class="relative aspect-[2/1] min-h-40 overflow-hidden rounded-t-lg bg-muted sm:aspect-auto sm:rounded-l-lg sm:rounded-tr-none">
+                <div class="relative aspect-[2/1] min-h-40 overflow-hidden rounded-t-sm bg-muted sm:aspect-auto sm:rounded-l-sm sm:rounded-tr-none">
                   <img v-if="imageOf(order)" :src="imageOf(order)!" alt="" loading="lazy" class="absolute inset-0 h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.02] motion-reduce:transform-none" :class="{ 'grayscale opacity-60': isClosed(order) }" @error="failedImages.add(order.id)" />
                   <div v-else class="absolute inset-0 flex items-center justify-center" :class="{ 'grayscale opacity-60': isClosed(order) }"><Ticket class="size-6 text-muted-foreground" aria-hidden="true" /></div>
                   <TicketDate :value="eventOf(order)?.startTime" :category="isClosed(order) ? undefined : eventOf(order)?.category" class="absolute left-3 top-3" />
@@ -390,7 +391,7 @@ const copyOrderId = async (id: string) => {
                     <span>Đặt lúc {{ formatDateTime(order.createdAt) }}</span>
                   </div>
                 </div>
-                <div class="relative flex min-w-0 flex-col gap-4 rounded-b-lg border-t-2 border-dashed border-paper-foreground/25 bg-tone-soft p-5 sm:rounded-bl-none sm:rounded-r-lg sm:border-t-0 sm:border-l-2">
+                <div class="relative flex min-w-0 flex-col gap-4 rounded-b-sm border-t-2 border-dashed border-paper-foreground/25 bg-tone-soft p-5 sm:rounded-bl-none sm:rounded-r-sm sm:border-t-0 sm:border-l-2">
                   <span aria-hidden="true" class="absolute -left-2.5 -top-2.5 size-5 rounded-full bg-surface" />
                   <span aria-hidden="true" class="absolute -right-2.5 -top-2.5 size-5 rounded-full bg-surface sm:-bottom-2.5 sm:-left-2.5 sm:top-auto sm:right-auto" :class="{ 'sm:hidden': order.status === 'CONFIRMED' && isQrExpanded(order.id) }" />
                   <div class="flex flex-wrap items-center gap-2"><OrderStatusBadge :status="displayStatus(order)" /><Badge v-if="route.query.order === order.id" variant="outline">Vừa đặt</Badge></div>
@@ -434,14 +435,16 @@ const copyOrderId = async (id: string) => {
         </TabsContent>
       </Tabs>
 
-      <nav v-if="orderStore.pagination.totalPages > 1 && orderStore.orders.length > 0" aria-label="Phân trang đơn vé" class="flex flex-col items-center justify-between gap-4 sm:flex-row">
-        <p class="text-sm text-muted-foreground">Tổng <strong class="text-foreground tabular-nums">{{ orderStore.pagination.total }}</strong> đơn</p>
-        <div class="flex items-center gap-2">
-          <Button variant="outline" size="sm" :disabled="orderStore.pagination.page === 1 || orderStore.loading" @click="changePage(orderStore.pagination.page - 1)">Trang trước</Button>
-          <span class="text-xs text-muted-foreground tabular-nums">Trang {{ orderStore.pagination.page }} / {{ orderStore.pagination.totalPages }}</span>
-          <Button variant="outline" size="sm" :disabled="orderStore.pagination.page === orderStore.pagination.totalPages || orderStore.loading" @click="changePage(orderStore.pagination.page + 1)">Trang sau</Button>
-        </div>
-      </nav>
+      <AppPagination
+        v-if="orderStore.orders.length > 0"
+        :page="orderStore.pagination.page"
+        :total-pages="orderStore.pagination.totalPages"
+        :total="orderStore.pagination.total"
+        total-label="đơn"
+        :loading="orderStore.loading"
+        aria-label="Phân trang đơn vé"
+        @change="changePage"
+      />
     </div>
 
     <ConfirmDialog :open="cancelTarget !== null" title="Huỷ đơn hàng?" :message="cancelMessage" confirm-label="Huỷ đơn" cancel-label="Giữ lại" danger :loading="cancelLoading" @cancel="cancelTarget = null" @confirm="handleCancel" />
@@ -459,5 +462,5 @@ const copyOrderId = async (id: string) => {
         </template>
       </DialogContent>
     </Dialog>
-  </main>
+  </div>
 </template>

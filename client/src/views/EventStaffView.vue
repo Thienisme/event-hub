@@ -74,7 +74,7 @@ const confirmRemove = async () => {
 </script>
 
 <template>
-  <main class="min-h-screen bg-surface px-4 py-8 sm:px-6 lg:px-8">
+  <div class="min-h-screen bg-surface px-4 py-8 sm:px-6 lg:px-8">
     <div class="mx-auto max-w-4xl space-y-6">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <Button as-child variant="outline" size="sm">
@@ -171,5 +171,5 @@ const confirmRemove = async () => {
       @confirm="confirmRemove"
       @cancel="pendingRemove = null"
     />
-  </main>
+  </div>
 </template>
