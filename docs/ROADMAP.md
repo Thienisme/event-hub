@@ -37,7 +37,7 @@ Xong ở PR #20 (giao diện thanh toán hoàn thiện ở #21).
 ## Giai đoạn 3: Công cụ cho nhà tổ chức
 
 - [x] **Bảng điều khiển bán vé** `/my-events/dashboard`: số tổng, doanh thu theo ngày (biểu đồ SVG tự vẽ, 7/30/90 ngày), loại vé bán chạy, tỉ lệ vào cổng, lọc theo sự kiện (Cl)
-- [ ] Xuất danh sách khách ra CSV, gửi email cho toàn bộ khách của sự kiện (C)
+- [x] **Khách tham dự** `/my-events/:id/attendees`: danh sách vé đã bán, tải CSV (chống công thức độc khi mở Excel), gửi email cho người đang giữ vé, tối đa 3 lần/24 giờ mỗi sự kiện (C server, G client, Cl review)
 - [x] **Nhân viên soát vé** theo từng sự kiện: nhà tổ chức thêm tài khoản bằng email, nhân viên chỉ quét vé và xem số người vào cổng, gỡ là mất quyền ngay; đếm số vé mỗi người đã soát (Cl)
 - [ ] Huỷ cả sự kiện: báo người mua, đánh dấu cần hoàn tiền (C)
 
@@ -62,7 +62,7 @@ Xong ở PR #20 (giao diện thanh toán hoàn thiện ở #21).
 Thứ tự đã chọn (17/11/2026): E2E → phòng chờ ảo → QR động.
 
 - [x] **Test giao diện tự động bằng Playwright, chạy trong CI** (#27, bắt buộc trong branch protection): luồng đăng nhập, lọc trang chủ, đặt vé và thanh toán giả lập, soát vé, hồ sơ; job CI riêng dựng MySQL/Redis, server phục vụ bản build client, lưu báo cáo khi fail (C, Cl review)
-- [ ] Giám sát lỗi production (Sentry hoặc tương đương): lỗi tự báo kèm stack trace (C)
+- [x] Giám sát lỗi production bằng Sentry (#39): lỗi server và trình duyệt tự báo kèm stack trace, đã lọc token, mật khẩu, query string
 - [ ] Môi trường staging hoặc bản xem trước cho từng PR, thử trên web thật trước khi merge (Cl)
 - [ ] Rate limit dùng chung qua Redis và refresh token, chuẩn bị chạy nhiều instance (C)
 

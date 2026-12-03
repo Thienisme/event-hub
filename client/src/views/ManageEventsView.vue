@@ -277,6 +277,11 @@ onUnmounted(() => {
                     :aria-label="`Nhân viên soát vé ${event.title}`"
                     ><Users class="size-4" aria-hidden="true" />Nhân viên</router-link></Button>
 
+                  <Button as-child size="sm" variant="ghost" class="hidden sm:inline-flex"><router-link
+                    :to="{ name: 'EventAttendees', params: { id: event.id } }"
+                    :aria-label="`Khách tham dự ${event.title}`"
+                    ><Users class="size-4" aria-hidden="true" />Khách tham dự</router-link></Button>
+
                   <DropdownMenu>
                     <DropdownMenuTrigger as-child>
                       <Button type="button" variant="ghost" size="icon-sm" aria-label="Thêm thao tác"><MoreHorizontal class="size-4" aria-hidden="true" /></Button>
@@ -284,6 +289,9 @@ onUnmounted(() => {
                     <DropdownMenuContent align="end" class="shadow-none">
                       <DropdownMenuItem as-child>
                         <router-link :to="{ name: 'EventDetail', params: { id: event.slug ?? event.id } }"><Eye class="size-4" aria-hidden="true" />Xem</router-link>
+                      </DropdownMenuItem>
+                      <DropdownMenuItem as-child class="sm:hidden">
+                        <router-link :to="{ name: 'EventAttendees', params: { id: event.id } }"><Users class="size-4" aria-hidden="true" />Khách tham dự</router-link>
                       </DropdownMenuItem>
                       <DropdownMenuItem as-child>
                         <router-link :to="{ name: 'EditEvent', params: { id: event.id } }"><Pencil class="size-4" aria-hidden="true" />Sửa</router-link>
