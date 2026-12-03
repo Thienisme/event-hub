@@ -24,6 +24,7 @@ Hệ thống bán vé sự kiện: `client/` (Vue 3, Pinia, Tailwind, shadcn-vue
 | Chuyển nhượng vé | `server/src/controllers/ticket.controller.ts`, `server/test-ticket-transfer.cjs`, `client/src/components/TransferTicketDialog.vue` |
 | Soát vé QR (check-in) | `server/src/controllers/checkin.controller.ts`, `client/src/views/CheckInView.vue` |
 | Nhân viên soát vé | `server/src/controllers/eventStaff.controller.ts`, `client/src/views/EventStaffView.vue`, `client/src/views/CheckInEventsView.vue`, `server/test-event-staff.cjs` |
+| Khách tham dự, xuất CSV, gửi email | `server/src/controllers/attendee.controller.ts`, `server/src/utils/csv.ts`, `server/src/utils/broadcastEmail.ts`, `server/test-attendees.cjs` |
 | Sự kiện, loại vé | `server/src/controllers/event.controller.ts` |
 | Danh mục, bộ lọc danh sách sự kiện | `server/src/utils/eventFilters.ts`, `client/src/utils/categories.ts`, `client/src/views/HomeView.vue` |
 | Đăng nhập, phân quyền | `server/src/middlewares/auth.middleware.ts`, `server/src/utils/userState.ts` |
@@ -134,6 +135,13 @@ Chi tiết và cách test ở `docs/PAYMENTS.md`. Những điều không đượ
 - Check-in chiếm vé kèm điều kiện `qrCode` vừa tra, nên vé bị chuyển giữa lúc tra và lúc chiếm trả `NOT_FOUND`. `test-ticket-transfer.cjs` bắn chuyển và soát đồng thời, không bao giờ được cả hai cùng thắng.
 - Mọi response trả `tickets` của đơn cho người mua phải che `qrCode` vé đã chuyển (`hideTransferredQr`, `MYOrders`); email vé và nhắc lịch chỉ liệt kê vé người mua còn giữ (`holderId: null`). Email báo người nhận không ghi mã vé.
 - Giới hạn: người nhận chưa có email nhắc lịch; vé đã chuyển vẫn tính vào hạn mức mua của người mua.
+
+### Khách tham dự và gửi email
+
+- Chỉ ORGANIZER chủ sự kiện hoặc ADMIN (theo `currentRole`) được xem danh sách, xuất CSV, xem lịch sử và gửi email. Mỗi dòng là một vé thuộc đơn CONFIRMED, dùng người giữ hiện tại và không trả mã QR.
+- CSV có BOM cho Excel, dùng giờ Việt Nam và thêm dấu nháy đơn trước các ký tự đầu ô có thể kích hoạt công thức.
+- Giới hạn 3 lượt mỗi sự kiện trong 24 giờ trượt, lưu trong `event_broadcasts` qua restart. Transaction khoá dòng sự kiện bằng `FOR UPDATE` trước khi đếm và ghi lượt.
+- Sau commit, gửi nền từng email riêng cho người giữ vé chưa bị khoá, gộp email không phân biệt hoa thường. Test dùng database tạm, `MAIL_DRIVER=log` và `MAIL_OUTBOX_DIR` dùng chung với server.
 
 ### Phòng chờ ảo
 

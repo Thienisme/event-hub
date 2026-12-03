@@ -61,6 +61,7 @@ model User {
   transfersSent     TicketTransfer[] @relation("TransferFrom")
   transfersReceived TicketTransfer[] @relation("TransferTo")
   staffAssignments  EventStaff[]
+  eventBroadcasts   EventBroadcast[]
 
   @@index([role])
   @@index([isActive])
@@ -119,6 +120,7 @@ model Event {
   ticketTypes TicketType[]
   promoCodes PromoCode[]
   staff       EventStaff[]
+  broadcasts  EventBroadcast[]
 
   @@index([createdAt])
   @@index([category, startTime])
@@ -230,6 +232,23 @@ model EventStaff {
   @@id([eventId, userId])
   @@index([userId])
   @@map("event_staff")
+}
+
+model EventBroadcast {
+  id             String   @id @default(uuid())
+  eventId        String
+  sentById       String?
+  subject        String   @db.VarChar(150)
+  message        String   @db.Text
+  recipientCount Int
+  createdAt      DateTime @default(now())
+
+  event  Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  sentBy User? @relation(fields: [sentById], references: [id], onDelete: SetNull)
+
+  @@index([eventId, createdAt])
+  @@index([sentById])
+  @@map("event_broadcasts")
 }
 
 // Lưu ảnh trong database vì ổ đĩa của Render free không bền vững.
