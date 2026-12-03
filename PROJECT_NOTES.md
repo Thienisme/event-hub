@@ -1413,7 +1413,7 @@ Express 4 không bắt được promise bị reject trong handler async, và t�
 
 ## 17. Kết quả các việc bàn giao (09/11/2026)
 
-Ba phần việc trong `docs/HANDOFF_UI_PROMPT.md` đã hoàn thành trên nhánh `feat/order-lifecycle`, mỗi phần một commit (Prompt 2 tách theo từng mục):
+Ba phần việc trong `docs/HANDOFF_UI_PROMPT.md` (đã xoá ngày 2026-12-03, xem lịch sử git) đã hoàn thành trên nhánh `feat/order-lifecycle`, mỗi phần một commit (Prompt 2 tách theo từng mục):
 
 - **UI vòng đời đơn:** store có `confirmOrder`/`cancelOrder` và ghép lại `ticketType` sau response; đơn `PENDING` có đếm ngược giữ chỗ, nút thanh toán giả lập, huỷ đơn qua `ConfirmDialog`; đơn `CONFIRMED` hiện QR từng vé bằng thư viện `qrcode`, có hộp thoại xem lớn. Gặp 409 chỉ báo lỗi và tải lại danh sách, không đăng xuất.
 - **Backend nhỏ:** rate limit trả `{ message }`; `helmet` + `TRUST_PROXY`; index `orders(status, expiresAt)` và `events(createdAt)`; `totalAmount` tính bằng `Decimal.mul`; `MYOrders` phân trang `{ message, data, pagination }`; `test-admin-race.cjs` chặn database không an toàn.

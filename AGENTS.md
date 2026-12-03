@@ -190,7 +190,7 @@ Chi tiết và cách test ở `docs/PAYMENTS.md`. Những điều không đượ
 
 - `POST /api/uploads` (ORGANIZER/ADMIN, field `file`) nhận diện ảnh bằng **magic bytes**, encode lại bằng sharp thành WEBP, bỏ metadata, giới hạn 40 triệu pixel và thu nhỏ tối đa 1920×1920. Trả về đường dẫn **tương đối** `/uploads/<uuid>.webp`; client ghép origin qua `resolveMediaUrl`. Không lưu host vào database.
 - `STORAGE_DRIVER=disk` (mặc định) ghi vào `UPLOAD_DIR`; `STORAGE_DRIVER=db` lưu ảnh trong database (dùng trên Render vì ổ đĩa không bền).
-- Đổi giới hạn 5MB thì sửa cả `MAX_IMAGE_BYTES`, `client_max_body_size` trong `client/nginx.conf` và `MAX_BANNER_BYTES` ở client.
+- Đổi giới hạn 5MB thì sửa cả `MAX_IMAGE_BYTES` và `MAX_BANNER_BYTES` ở client.
 
 ### Validation
 
@@ -223,4 +223,3 @@ Bảng đầy đủ các môi trường ở `deploy/ENVIRONMENTS.md`, các bư�
 - `main` có branch protection: phải qua PR và ba check CI xanh (Server, Client, E2E). Đổi tên job trong `ci.yml` thì sửa cả tên check bắt buộc.
 - **TiDB có thể tắt `CHECK` constraint**, nên lớp chống bán quá số vé ở database có thể không có tác dụng. Chạy test trên TiDB trước khi khẳng định.
 - Backup và khôi phục: `deploy/cloud/backup-db.sh`, `deploy/cloud/restore-db.sh`. Chúng đọc `server/.env.render.local` mà không `source` file đó.
-- `deploy/*.sh`, `deploy/Caddyfile`, `deploy/docker-compose.deploy.yml` và `.github/workflows/deploy.yml` thuộc hướng VPS ARM64 trước đây, **không dùng cho Render**; `deploy.yml` chỉ chạy khi bấm tay.

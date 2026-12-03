@@ -204,4 +204,4 @@ curl https://eventhub-v3xy.onrender.com/api/health
 - [ ] Tự chạy backup và thử khôi phục vào `eventhub_verify`, đối chiếu số dòng.
 - [ ] Cố tình làm một deploy lỗi (ví dụ đổi tạm `DATABASE_URL` sai) rồi đọc log, xác nhận Render giữ bản cũ; sau đó sửa lại.
 - [ ] Viết backup tự động hằng đêm bằng GitHub Actions (dùng GitHub Secrets cho `DATABASE_URL`).
-- [ ] Đọc `deploy/README.md` (phương án VPS) để so sánh PaaS (Render) với tự quản server (VPS + Caddy + SSH).
+- [ ] So sánh PaaS (Render) với tự quản server (VPS + Caddy + SSH). Bộ file VPS cũ đã gỡ khỏi repo ngày 2026-12-03, xem lại bằng `git show 5e5dbae:deploy/README.md`.
