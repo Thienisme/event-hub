@@ -63,3 +63,25 @@ setPermissionChangedHandler(() => {
 authStore.ensureProfile();
 
 app.mount('#app');
+
+// Sentry tải sau khi giao diện đã hiện, để không làm chậm lần mở trang đầu.
+const dsn = import.meta.env.VITE_SENTRY_DSN;
+if (dsn) {
+  void Promise.all([import('@sentry/vue'), import('./utils/sentry')])
+    .then(([Sentry, { scrubEvent, scrubBreadcrumb }]) => {
+      Sentry.init({
+        app,
+        dsn,
+        environment: import.meta.env.VITE_SENTRY_ENVIRONMENT || import.meta.env.MODE,
+        release: import.meta.env.VITE_SENTRY_RELEASE || undefined,
+        sendDefaultPii: false,
+        tracesSampleRate: 0,
+        attachProps: false,
+        beforeSend: scrubEvent,
+        beforeBreadcrumb: scrubBreadcrumb,
+      });
+    })
+    .catch(() => {
+      // Không tải được Sentry thì bỏ qua, app vẫn chạy bình thường.
+    });
+}

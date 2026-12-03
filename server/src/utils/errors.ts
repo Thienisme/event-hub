@@ -1,4 +1,5 @@
 import { ErrorRequestHandler, Response } from 'express';
+import { captureError } from '../config/sentry';
 
 /**
  * Lỗi NGHIỆP VỤ: message được viết để NGƯỜI DÙNG cuối đọc
@@ -24,11 +25,25 @@ export class AppError extends Error {
  * Cố tình log cả `stack` lẫn `name`: `message` một mình thường không đủ để
  * chẩn đoán (Prisma error code nằm ở `name`/`code`, vị trí hỏng nằm ở `stack`).
  */
-export const logUnexpectedError = (context: string, error: unknown): void => {
+const logError = (context: string, error: unknown): void => {
   const err = error instanceof Error ? error : new Error(String(error));
   console.error(
     `[${context}] ${err.name}: ${err.message}${err.stack ? `\n${err.stack}` : ''}`
   );
+};
+
+export const logUnexpectedError = (
+  context: string,
+  error: unknown,
+  logArgs?: [message: string, ...details: unknown[]]
+): void => {
+  if (logArgs) console.error(...logArgs);
+  else logError(context, error);
+
+  // Multipart hỏng được xử lý ngay trong middleware upload với HTTP 400.
+  if (context !== 'upload' && !(error instanceof AppError && error.statusCode < 500)) {
+    captureError(error, { context });
+  }
 };
 
 /**
@@ -139,11 +154,12 @@ export const handleControllerError = (
 
   const mapped = mapPrismaError(error);
   if (mapped) {
-    logUnexpectedError(context, error);
+    logError(context, error);
     return res.status(mapped.statusCode).json({ message: mapped.message });
   }
 
-  logUnexpectedError(context, error);
+  if (fallback.statusCode >= 500) logUnexpectedError(context, error);
+  else logError(context, error);
 
   return res.status(fallback.statusCode).json({ message: fallback.message });
 };

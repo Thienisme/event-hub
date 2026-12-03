@@ -6,6 +6,8 @@
 // config/order.ts, controllers/auth.controller.ts — đều thấy `undefined` và âm
 // thầm rơi vào giá trị mặc định.
 import 'dotenv/config';
+import './instrument';
+import * as Sentry from '@sentry/node';
 import express, { Request, Response } from 'express';
 import cors from 'cors';
 import path from 'path';
@@ -28,8 +30,9 @@ import uploadRoutes from './routes/upload.routes';
 import { UPLOAD_DIR, STORAGE_DRIVER, ensureUploadDir, readStoredImage } from './utils/storage';
 import { startEventReminderJob } from './jobs/eventReminder.job';
 import { startExpireOrdersJob } from './jobs/expireOrders.job';
-import { errorMiddleware, logUnexpectedError } from './utils/errors';
+import { errorMiddleware, logUnexpectedError, mapPrismaError } from './utils/errors';
 import { parseAllowedOrigins } from './utils/cors';
+import { getSentryOrigin, isSentryEnabled } from './config/sentry';
 import { assertAuthConfig } from './config/auth';
 import { apiRateLimiter } from './middlewares/rateLimit.middleware';
 import { cacheClient, redisClient } from './config/redis';
@@ -48,6 +51,7 @@ if (process.env.TRUST_PROXY) {
 // Thêm các header bảo mật cơ bản (X-Content-Type-Options, X-Frame-Options,
 // Strict-Transport-Security...). CSP giao diện được bật theo thư mục phục vụ.
 const clientDir = process.env.SERVE_CLIENT_DIR ? path.resolve(process.env.SERVE_CLIENT_DIR) : null;
+const sentryOrigin = clientDir ? getSentryOrigin() : undefined;
 // Cho phép banner HTTPS và Google Fonts khi Node phục vụ giao diện.
 app.use(helmet(clientDir ? {
   contentSecurityPolicy: { directives: {
@@ -57,7 +61,7 @@ app.use(helmet(clientDir ? {
     // 'wasm-unsafe-eval': trang soát vé biên dịch bộ giải mã QR dạng WebAssembly.
     // Chỉ mở biên dịch WASM, không mở eval() cho JavaScript.
     scriptSrc: ["'self'", "'wasm-unsafe-eval'"],
-    connectSrc: ["'self'"],
+    connectSrc: ["'self'", ...(sentryOrigin ? [sentryOrigin] : [])],
   } },
 } : {}));
 
@@ -207,6 +211,14 @@ if (clientDir) {
 }
 
 // Phải đứng sau mọi route: Express chỉ chuyển lỗi tới middleware khai báo sau đó.
+if (isSentryEnabled) {
+  Sentry.setupExpressErrorHandler(app, {
+    shouldHandleError(error) {
+      const status = Number(error.status ?? error.statusCode ?? 500);
+      return status >= 500 && !mapPrismaError(error);
+    },
+  });
+}
 app.use(errorMiddleware);
 
 // Fail fast: thiếu hoặc secret quá yếu thì chết ngay lúc khởi động, thay vì

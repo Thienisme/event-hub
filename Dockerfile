@@ -10,7 +10,12 @@ COPY client/package.json client/package-lock.json ./
 RUN npm ci
 COPY client/ ./
 ENV VITE_API_BASE_URL=/api
-RUN npm run build
+ARG SENTRY_DSN
+ARG SENTRY_ENVIRONMENT
+ARG RENDER_GIT_COMMIT
+RUN VITE_SENTRY_DSN="$SENTRY_DSN" \
+    VITE_SENTRY_ENVIRONMENT="$SENTRY_ENVIRONMENT" \
+    VITE_SENTRY_RELEASE="$RENDER_GIT_COMMIT" npm run build
 
 FROM base AS deps
 COPY server/package.json server/package-lock.json ./

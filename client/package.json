@@ -12,6 +12,7 @@
   "dependencies": {
     "@internationalized/date": "^3.12.4",
     "@lucide/vue": "^1.70.0",
+    "@sentry/vue": "^10.78.0",
     "@tailwindcss/vite": "^4.3.3",
     "@vueuse/core": "^15.0.0",
     "axios": "^1.20.0",

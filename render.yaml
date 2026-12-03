@@ -19,6 +19,9 @@ services:
         sync: false
       - key: SEED_DEMO_PASSWORD
         sync: false
+      # để trống thì tắt Sentry
+      - key: SENTRY_DSN
+        sync: false
       - key: JWT_SECRET
         generateValue: true
       # Render tự nối URL Redis nội bộ, không cần chép mật khẩu.
