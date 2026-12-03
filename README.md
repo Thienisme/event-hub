@@ -69,14 +69,14 @@ Phân tích chi tiết và các bug đã gặp nằm trong [`PROJECT_NOTES.md`](
 
 ```
 event-hub/
-├── client/                 # Ứng dụng Vue (Dockerfile, nginx.conf)
+├── client/                 # Ứng dụng Vue
 │   └── src/
 │       ├── api/            # Axios client, xử lý phiên đăng nhập
 │       ├── components/
 │       ├── router/
 │       ├── stores/         # Pinia
 │       └── views/
-├── server/                 # API Express (Dockerfile)
+├── server/                 # API Express
 │   ├── prisma/             # Schema, migration, seed
 │   ├── src/
 │   │   ├── config/
@@ -90,9 +90,9 @@ event-hub/
 │   └── load-test*.js       # Load test bằng k6
 ├── docs/                   # Thanh toán, lộ trình, sổ tay DevOps
 ├── deploy/                 # Render + TiDB, backup và khôi phục
+├── Dockerfile              # Image production duy nhất (API + bản build Vue) cho Render
 ├── docker-compose.yml      # MySQL và Redis cho môi trường dev
-├── docker-compose.prod.yml # MySQL, Redis, migrate, API và client nginx
-└── .github/workflows/      # ci.yml, keepalive.yml, deploy.yml (VPS cũ)
+└── .github/workflows/      # ci.yml, keepalive.yml
 ```
 
 ## Cài đặt
@@ -163,19 +163,11 @@ E2E_API_URL=http://localhost:5000/api npm run test:e2e
 
 GitHub Actions chạy toàn bộ test tích hợp backend, build client và Playwright E2E trên mỗi pull request với MySQL và Redis thật. `main` có branch protection: CI chưa xanh thì không merge được, và merge vào `main` thì Render tự deploy.
 
-## Chạy bằng Docker (production)
+## Production
 
-**Demo đang chạy:** https://eventhub-v3xy.onrender.com (Render + TiDB Cloud, miễn phí). Hướng dẫn deploy: [deploy/cloud/README.md](deploy/cloud/README.md); bảng tổng hợp môi trường, biến và bí mật: [deploy/ENVIRONMENTS.md](deploy/ENVIRONMENTS.md). Phương án VPS (Oracle ARM64, Caddy HTTPS): [deploy/README.md](deploy/README.md). Sổ tay học CI/CD và các sự cố đã gặp: [docs/DEVOPS-HOC-TAP.md](docs/DEVOPS-HOC-TAP.md).
+**Demo đang chạy:** https://eventhub-v3xy.onrender.com (Render + TiDB Cloud, miễn phí). Hướng dẫn deploy: [deploy/cloud/README.md](deploy/cloud/README.md); bảng tổng hợp môi trường, biến và bí mật: [deploy/ENVIRONMENTS.md](deploy/ENVIRONMENTS.md). Sổ tay học CI/CD và các sự cố đã gặp: [docs/DEVOPS-HOC-TAP.md](docs/DEVOPS-HOC-TAP.md).
 
-`docker-compose.prod.yml` build image cho server và client, chạy migration một lần rồi mới khởi động API. MySQL và Redis không publish ra host; client phục vụ bằng nginx và chuyển `/api` sang server.
-
-```bash
-MYSQL_ROOT_PASSWORD=<mật-khẩu-mạnh> \
-JWT_SECRET=<chuỗi-ngẫu-nhiên-ít-nhất-32-ký-tự> \
-docker compose -f docker-compose.prod.yml up --build
-```
-
-Client ở `http://localhost:8081`, health check ở `http://localhost:8081/api/health`. Đổi cổng bằng `WEB_PORT`. Ảnh banner nằm trong volume `uploads_data`, nên build lại container không mất ảnh. File compose không chứa secret; hai biến trên là bắt buộc.
+Production dùng một image duy nhất từ `Dockerfile` ở gốc: Node phục vụ cả `/api` lẫn bản build Vue, tự chạy `prisma migrate deploy` khi khởi động. Render build image này mỗi khi `main` có commit mới.
 
 ## Dữ liệu demo
 

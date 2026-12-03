@@ -77,8 +77,7 @@ GitHub Actions "Keepalive" (lịch 10 phút) → dự phòng
 - **Vì sao keepalive chính là UptimeRobot:** GitHub coi lịch `schedule` là việc ưu tiên thấp. Thực tế lịch 10 phút của `keepalive.yml` bị dồn thành 3–8 tiếng mới chạy một lần, nên Render vẫn ngủ. Workflow vẫn giữ làm dự phòng, không tốn gì.
 - **Giờ chạy Render:** giữ thức 24/7 tốn ~720–744 giờ/tháng, vừa với 750 giờ miễn phí khi chỉ có một web service.
 
-Workflow `deploy.yml` (build image lên GHCR, SSH vào VPS) vẫn giữ cho phương án VPS sau này;
-bước SSH tự bỏ qua khi chưa có secret `DEPLOY_HOST`.
+Bộ deploy VPS cũ (`deploy.yml`, Caddy, `docker-compose.prod.yml`) đã gỡ ngày 2026-12-03; cần xem lại thì tìm trong lịch sử git.
 
 ## 5. Seed dữ liệu lên production
 
