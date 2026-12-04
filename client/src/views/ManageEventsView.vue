@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import EventBanner from '@/components/EventBanner.vue';
-import { Plus, Search, CalendarDays, Eye, Pencil, Trash2, ScanLine, Percent, MoreHorizontal, Users, BarChart3 } from '@lucide/vue';
+import { Plus, Search, CalendarDays, Eye, Pencil, Trash2, ScanLine, Percent, MoreHorizontal, Users, BarChart3, ClipboardList } from '@lucide/vue';
 
 import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { useRouter } from 'vue-router';
@@ -268,30 +268,30 @@ onUnmounted(() => {
                     :to="{ name: 'CheckIn', params: { id: event.id } }"
                     ><ScanLine class="size-4" aria-hidden="true" />Soát vé</router-link></Button>
 
-                  <Button as-child size="sm" variant="ghost"><router-link
+                  <Button as-child size="sm" variant="outline"><router-link
                     :to="{ name: 'PromoCodes', params: { id: event.id } }"
                     ><Percent class="size-4" aria-hidden="true" />Mã giảm giá</router-link></Button>
 
-                  <Button as-child size="sm" variant="ghost"><router-link
+                  <Button as-child size="sm" variant="outline"><router-link
                     :to="{ name: 'EventStaff', params: { id: event.id } }"
                     :aria-label="`Nhân viên soát vé ${event.title}`"
                     ><Users class="size-4" aria-hidden="true" />Nhân viên</router-link></Button>
 
-                  <Button as-child size="sm" variant="ghost" class="hidden sm:inline-flex"><router-link
+                  <Button as-child size="sm" variant="outline" class="hidden sm:inline-flex"><router-link
                     :to="{ name: 'EventAttendees', params: { id: event.id } }"
                     :aria-label="`Khách tham dự ${event.title}`"
-                    ><Users class="size-4" aria-hidden="true" />Khách tham dự</router-link></Button>
+                    ><ClipboardList class="size-4" aria-hidden="true" />Khách tham dự</router-link></Button>
 
                   <DropdownMenu>
                     <DropdownMenuTrigger as-child>
-                      <Button type="button" variant="ghost" size="icon-sm" aria-label="Thêm thao tác"><MoreHorizontal class="size-4" aria-hidden="true" /></Button>
+                      <Button type="button" variant="outline" size="icon-sm" aria-label="Thêm thao tác"><MoreHorizontal class="size-4" aria-hidden="true" /></Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end" class="shadow-none">
                       <DropdownMenuItem as-child>
                         <router-link :to="{ name: 'EventDetail', params: { id: event.slug ?? event.id } }"><Eye class="size-4" aria-hidden="true" />Xem</router-link>
                       </DropdownMenuItem>
                       <DropdownMenuItem as-child class="sm:hidden">
-                        <router-link :to="{ name: 'EventAttendees', params: { id: event.id } }"><Users class="size-4" aria-hidden="true" />Khách tham dự</router-link>
+                        <router-link :to="{ name: 'EventAttendees', params: { id: event.id } }"><ClipboardList class="size-4" aria-hidden="true" />Khách tham dự</router-link>
                       </DropdownMenuItem>
                       <DropdownMenuItem as-child>
                         <router-link :to="{ name: 'EditEvent', params: { id: event.id } }"><Pencil class="size-4" aria-hidden="true" />Sửa</router-link>
