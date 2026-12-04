@@ -32,6 +32,12 @@ enum OrderStatus {
   EXPIRED
 }
 
+enum RefundStatus {
+  NONE
+  PENDING
+  REFUNDED
+}
+
 model User {
   id        String   @id @default(uuid())
   email     String   @unique
@@ -62,6 +68,8 @@ model User {
   transfersReceived TicketTransfer[] @relation("TransferTo")
   staffAssignments  EventStaff[]
   eventBroadcasts   EventBroadcast[]
+  cancelledEvents Event[] @relation("EventCancelledBy")
+  refundedOrders Order[] @relation("OrderRefundedBy")
 
   @@index([role])
   @@index([isActive])
@@ -112,6 +120,10 @@ model Event {
   bannerUrl   String?  @db.VarChar(500)
   startTime   DateTime
   endTime     DateTime
+  cancelledAt DateTime? @db.DateTime(3)
+  cancelReason String? @db.VarChar(500)
+  cancelledById String?
+  cancelledBy User? @relation("EventCancelledBy", fields: [cancelledById], references: [id], onDelete: SetNull)
   organizerId String
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -159,6 +171,10 @@ model Order {
   promoCode PromoCode? @relation(fields: [promoCodeId], references: [id], onDelete: SetNull)
 
   status       OrderStatus @default(PENDING)
+  refundStatus RefundStatus @default(NONE)
+  refundedAt DateTime? @db.DateTime(3)
+  refundedById String?
+  refundedBy User? @relation("OrderRefundedBy", fields: [refundedById], references: [id], onDelete: SetNull)
   reminderSentAt DateTime? @db.DateTime(3)
   expiresAt    DateTime?   // Giữ chỗ trong 10 phút
   createdAt    DateTime    @default(now())

@@ -68,6 +68,7 @@ export const loginSchema = z.object({
  * ở 5000 ký tự để không dồn dữ liệu vô nghĩa vào DB.
  */
 export const LIMITS = {
+  CANCEL_REASON: 500,
   TITLE: 255,
   // users.fullName là VARCHAR(191) mặc định của Prisma.
   FULL_NAME: 191,
@@ -351,6 +352,12 @@ export const addEventStaffSchema = z.object({
 
 export const transferTicketSchema = z.object({
   email: z.string({ message: 'Email không hợp lệ!' }).trim().toLowerCase().max(255, 'Email không hợp lệ!').email('Email không hợp lệ!'),
+});
+
+export const cancelEventSchema = z.object({
+  reason: z.string({ message: 'Lý do huỷ không hợp lệ!' }).trim()
+    .min(10, 'Lý do huỷ phải có ít nhất 10 ký tự!')
+    .max(LIMITS.CANCEL_REASON, `Lý do huỷ không được vượt quá ${LIMITS.CANCEL_REASON} ký tự!`),
 });
 
 export const createBroadcastSchema = z.object({

@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import { Request, Response } from 'express';
 import prisma from '../utils/prisma';
 import { handleControllerError } from '../utils/errors';
@@ -37,6 +38,8 @@ export const listMyEvents = async (req: Request, res: Response) => {
           category: true,
           startTime: true,
           endTime: true,
+          cancelledAt: true,
+          cancelReason: true,
           createdAt: true,
           ticketTypes: {
             select: {
@@ -52,9 +55,17 @@ export const listMyEvents = async (req: Request, res: Response) => {
       prisma.event.count({ where }),
     ]);
 
+    const refunds = events.length ? await prisma.$queryRaw<Array<{ eventId: string; pending: bigint }>>`
+      SELECT tt.eventId, COUNT(DISTINCT o.id) AS pending
+      FROM ticket_types tt
+      JOIN tickets t ON t.ticketTypeId = tt.id
+      JOIN orders o ON o.id = t.orderId
+      WHERE tt.eventId IN (${Prisma.join(events.map(event => event.id))}) AND o.refundStatus = 'PENDING'
+      GROUP BY tt.eventId` : [];
+    const pendingByEvent = new Map(refunds.map(row => [row.eventId, Number(row.pending)]));
     return res.json({
       message: 'Lấy danh sách sự kiện của bạn thành công!',
-      data: events,
+      data: events.map(event => ({ ...event, pendingRefunds: pendingByEvent.get(event.id) ?? 0 })),
       pagination: { total, page, limit, totalPages: Math.ceil(total / limit) },
     });
   } catch (error) {

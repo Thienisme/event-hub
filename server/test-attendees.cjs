@@ -147,6 +147,7 @@ async function main() {
   assert.equal(list.status, 200);
   assert.deepEqual(list.data.event, {
     id: event.id, slug: event.slug, title: event.title, startTime: event.startTime.toISOString(),
+    cancelledAt: null, cancelReason: null,
   });
   assert.equal(list.data.total, 4);
   assert.equal(list.data.checkedIn, 1);

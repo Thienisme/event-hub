@@ -8,8 +8,10 @@ const handler = (mode: 'join' | 'me' | 'leave') => async (req: Request, res: Res
     const userId = req.user?.userId;
     if (!userId) throw new AppError('Người dùng chưa đăng nhập!', 401);
     const event = await prisma.event.findUnique({ where: { id: req.params.id },
-      select: { id: true, queueEnabled: true, queueActiveLimit: true } });
+      select: { id: true, queueEnabled: true, queueActiveLimit: true, cancelledAt: true } });
     if (!event) throw new AppError('Sự kiện không tồn tại!', 404);
+    // Polling cũng cấp lượt cho hàng chờ, nên dừng cả join và me khi đã huỷ.
+    if (mode !== 'leave' && event.cancelledAt) throw new AppError('Sự kiện đã bị huỷ!', 409);
     if (!event.queueEnabled) {
       if (mode === 'join') throw new AppError('Sự kiện này không dùng phòng chờ!', 409);
       return res.json({ state: 'NONE', queueEnabled: false });

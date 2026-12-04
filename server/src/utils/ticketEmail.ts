@@ -22,8 +22,8 @@ export async function sendTicketEmail(orderId: string): Promise<void> {
 }
 
 export async function sendOrderEmail(order: TicketEmailOrder, reminder: boolean): Promise<void> {
-  // Người mua đã chuyển hết vé thì không còn gì để gửi.
-  if (order.tickets.length === 0) return;
+  // Email chạy nền có thể đọc đơn sau khi sự kiện đã huỷ hoặc sau khi khách chuyển hết vé.
+  if (order.status !== 'CONFIRMED' || order.tickets.length === 0) return;
   const title = reminder ? 'Nhắc lịch sự kiện trong 24 giờ tới' : 'Vé của bạn đã được thanh toán';
   const link = new URL('/my-orders', process.env.APP_PUBLIC_URL || 'http://localhost:5173').toString();
   const details = order.tickets.map(ticket => {

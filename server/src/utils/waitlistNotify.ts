@@ -13,7 +13,7 @@ export async function notifyWaitlist(returned: Array<{ ticketTypeId: string; qua
     try {
       if (!Number.isInteger(quantity) || quantity <= 0) continue;
       const ticket = await prisma.ticketType.findUnique({ where: { id: ticketTypeId }, include: { event: true } });
-      if (!ticket || ticket.event.endTime <= new Date()) continue;
+      if (!ticket || ticket.event.cancelledAt || ticket.event.endTime <= new Date()) continue;
       const entries = await prisma.waitlistEntry.findMany({
         where: { ticketTypeId, notifiedAt: null }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
         take: quantity, include: { user: { select: { email: true } } },

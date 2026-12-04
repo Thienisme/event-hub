@@ -1,3 +1,4 @@
+import { runWithDeadlockRetry } from '../utils/deadlockRetry';
 import { Request, Response } from 'express';
 import { Prisma, Role } from '@prisma/client';
 import prisma from '../utils/prisma';
@@ -51,34 +52,6 @@ const lockAndCountActiveAdmins = async (
     SELECT id FROM \`users\` WHERE \`role\` = 'ADMIN' AND \`isActive\` = 1 FOR UPDATE
   `;
   return rows.length;
-};
-
-const MAX_TRANSACTION_ATTEMPTS = 4;
-
-const isDeadlock = (error: unknown): boolean => {
-  const { code, message } = error as { code?: string; message?: string };
-  return code === 'P2034' || (code === 'P2010' && /\b1213\b/.test(message ?? ''));
-};
-
-/**
- * Chạy transaction đổi quyền, tự chạy lại khi MySQL báo deadlock.
- *
- * Hai admin thao tác cùng lúc có thể khiến `FOR UPDATE` deadlock (lỗi 1213). MySQL
- * đã huỷ giao dịch nạn nhân nên dữ liệu vẫn đúng, nhưng người dùng sẽ nhận 500 dù
- * không làm gì sai. Chạy lại là cách MySQL khuyến nghị, và lần sau giao dịch đọc
- * trạng thái mới nên vẫn tự chặn nếu sẽ làm hệ thống hết admin.
- */
-const runWithDeadlockRetry = async <T>(
-  work: (tx: Prisma.TransactionClient) => Promise<T>
-): Promise<T> => {
-  for (let attempt = 1; ; attempt += 1) {
-    try {
-      return await prisma.$transaction(work);
-    } catch (error) {
-      if (attempt >= MAX_TRANSACTION_ATTEMPTS || !isDeadlock(error)) throw error;
-      await new Promise((resolve) => setTimeout(resolve, Math.random() * 50 * attempt));
-    }
-  }
 };
 
 /**

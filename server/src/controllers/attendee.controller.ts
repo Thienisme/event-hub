@@ -17,15 +17,15 @@ const csvTime = new Intl.DateTimeFormat('en-GB', {
 async function requireOwner(tx: Prisma.TransactionClient, req: Request) {
   const event = await tx.event.findUnique({
     where: { id: req.params.id },
-    select: { id: true, title: true, slug: true, startTime: true, organizerId: true },
+    select: { id: true, title: true, slug: true, startTime: true, cancelledAt: true, cancelReason: true, organizerId: true },
   });
   if (!event) throw new AppError('Không tìm thấy sự kiện!', 404);
   if (req.user!.currentRole !== 'ADMIN' &&
       (req.user!.currentRole !== 'ORGANIZER' || event.organizerId !== req.user!.userId)) {
     throw new AppError('Bạn không có quyền quản lý khách tham dự của sự kiện này!', 403);
   }
-  const { id, title, slug, startTime } = event;
-  return { id, title, slug, startTime };
+  const { id, title, slug, startTime, cancelledAt, cancelReason } = event;
+  return { id, title, slug, startTime, cancelledAt, cancelReason };
 }
 
 function confirmedTickets(eventId: string): Prisma.TicketWhereInput {
