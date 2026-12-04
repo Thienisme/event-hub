@@ -1,0 +1,15 @@
+ALTER TABLE `events`
+  ADD COLUMN `cancelledAt` DATETIME(3) NULL,
+  ADD COLUMN `cancelReason` VARCHAR(500) NULL,
+  ADD COLUMN `cancelledById` VARCHAR(191) NULL;
+
+ALTER TABLE `orders`
+  ADD COLUMN `refundStatus` ENUM('NONE', 'PENDING', 'REFUNDED') NOT NULL DEFAULT 'NONE',
+  ADD COLUMN `refundedAt` DATETIME(3) NULL,
+  ADD COLUMN `refundedById` VARCHAR(191) NULL;
+
+ALTER TABLE `events` ADD CONSTRAINT `events_cancelledById_fkey`
+  FOREIGN KEY (`cancelledById`) REFERENCES `users`(`id`) ON DELETE SET NULL ON UPDATE CASCADE;
+
+ALTER TABLE `orders` ADD CONSTRAINT `orders_refundedById_fkey`
+  FOREIGN KEY (`refundedById`) REFERENCES `users`(`id`) ON DELETE SET NULL ON UPDATE CASCADE;

@@ -19,6 +19,9 @@ export interface ManagedEvent {
   category?: string;
   startTime: string;
   endTime: string;
+  cancelledAt: string | null;
+  cancelReason: string | null;
+  pendingRefunds: number;
   createdAt: string;
   ticketTypes: ManagedTicketType[];
   organizer?: { id: string; fullName: string; email: string };

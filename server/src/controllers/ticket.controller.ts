@@ -40,13 +40,16 @@ export const transferTicket = async (req: Request, res: Response) => {
         select: {
           id: true, qrCode: true, holderId: true, checkedInAt: true,
           order: { select: { userId: true, status: true } },
-          ticketType: { select: { name: true, event: { select: { title: true, startTime: true } } } },
+          ticketType: { select: { name: true, eventId: true, event: { select: { title: true, startTime: true } } } },
         },
       });
 
       // Vé không tồn tại và vé của người khác trả cùng một thông báo.
       if (!ticket || (ticket.holderId ?? ticket.order.userId) !== userId) throw new AppError(NOT_FOUND, 404);
-      if (ticket.order.status !== 'CONFIRMED' || !ticket.qrCode) {
+      // Giữ khoá sự kiện tới lúc đổi người giữ để huỷ đọc đúng người nhận email.
+      const [event] = await tx.$queryRaw<Array<{ cancelledAt: Date | null }>>`
+        SELECT cancelledAt FROM events WHERE id = ${ticket.ticketType.eventId} FOR SHARE`;
+      if (!event || event.cancelledAt || ticket.order.status !== 'CONFIRMED' || !ticket.qrCode) {
         throw new TransferConflict('NOT_CONFIRMED', 'Chỉ chuyển được vé của đơn đã thanh toán!');
       }
       if (ticket.checkedInAt) throw new TransferConflict('ALREADY_CHECKED_IN', 'Vé đã được sử dụng, không thể chuyển!');

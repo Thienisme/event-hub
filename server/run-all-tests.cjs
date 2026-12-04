@@ -42,6 +42,7 @@ const SUITES = [
   ['test:transfer', 'test-ticket-transfer.cjs'],
   ['test:staff', 'test-event-staff.cjs'],
   ['test:attendees', 'test-attendees.cjs'],
+  ['test:cancel-event', 'test-cancel-event.cjs'],
   ['test:dashboard', 'test-dashboard.cjs'],
   ['test:upload', 'test-upload.cjs'],
   ['test:profile', 'test-profile.cjs'],

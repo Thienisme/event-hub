@@ -54,6 +54,8 @@ interface AttendeeEvent {
   title: string;
   slug: string | null;
   startTime: string;
+  cancelledAt: string | null;
+  cancelReason: string | null;
 }
 
 interface AttendeeItem {

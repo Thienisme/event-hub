@@ -5,8 +5,11 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Textarea } from '@/components/ui/textarea';
+import { isAxiosError } from 'axios';
 import EventBanner from '@/components/EventBanner.vue';
-import { Plus, Search, CalendarDays, Eye, Pencil, Trash2, ScanLine, Percent, MoreHorizontal, Users, BarChart3, ClipboardList } from '@lucide/vue';
+import { Plus, Search, CalendarDays, Eye, Pencil, Trash2, ScanLine, Percent, MoreHorizontal, Users, BarChart3, ClipboardList, Ban, Undo2 } from '@lucide/vue';
 
 import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { useRouter } from 'vue-router';
@@ -26,6 +29,55 @@ const toastStore = useToastStore();
 /** Sự kiện đang chờ xác nhận xoá. */
 const pendingDelete = ref<ManagedEvent | null>(null);
 const deleteBusy = ref(false);
+const pendingCancel = ref<ManagedEvent | null>(null);
+const cancelReason = ref('');
+const cancelError = ref('');
+const cancelBusy = ref(false);
+const canSubmitCancel = computed(() => {
+  const length = cancelReason.value.trim().length;
+  return length >= 10 && length <= 500 && !cancelBusy.value;
+});
+
+interface CancelEventResponse {
+  message: string;
+  data: {
+    cancelledAt: string;
+    cancelledOrders: number;
+    refundOrders: number;
+    refundAmount: number;
+    notifiedEmails: number;
+  };
+}
+
+function openCancel(event: ManagedEvent) {
+  cancelReason.value = '';
+  cancelError.value = '';
+  pendingCancel.value = event;
+}
+
+function closeCancel() {
+  if (!cancelBusy.value) pendingCancel.value = null;
+}
+
+async function confirmCancel() {
+  if (!pendingCancel.value || !canSubmitCancel.value) return;
+  cancelBusy.value = true;
+  cancelError.value = '';
+  try {
+    const { data: { data } } = await apiClient.post<CancelEventResponse>(
+      `/events/${pendingCancel.value.id}/cancel`,
+      { reason: cancelReason.value.trim() },
+    );
+    toastStore.success(`Đã huỷ ${data.cancelledOrders} đơn, ${data.refundOrders} đơn cần hoàn tiền, đã gửi email cho ${data.notifiedEmails} người.`);
+    pendingCancel.value = null;
+    await manageStore.reload();
+  } catch (error) {
+    cancelError.value = (isAxiosError<{ message?: string }>(error) && error.response?.data?.message)
+      || 'Không huỷ được sự kiện, vui lòng thử lại.';
+  } finally {
+    cancelBusy.value = false;
+  }
+}
 
 const searchInput = ref(manageStore.search);
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
@@ -205,6 +257,7 @@ onUnmounted(() => {
           <div class="space-y-4">
             <Card
               v-for="event in manageStore.events"
+              role="article"
               :key="event.id"
               :data-tone="event.category || undefined"
               class="shadow-none ring-0 border border-border bg-background group gap-0 rounded-lg p-4 transition-colors"
@@ -233,7 +286,8 @@ onUnmounted(() => {
                         {{ event.title }}
                       </router-link>
                     </h3>
-                    <Badge :variant="PHASE_META[phaseOf(event)].variant">{{ PHASE_META[phaseOf(event)].label }}</Badge>
+                    <Badge v-if="event.cancelledAt" variant="destructive">Đã huỷ</Badge>
+                    <Badge v-else :variant="PHASE_META[phaseOf(event)].variant">{{ PHASE_META[phaseOf(event)].label }}</Badge>
                   </div>
 
                   <p class="mt-1 flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground">
@@ -264,15 +318,15 @@ onUnmounted(() => {
                 </div>
 
                 <div class="flex flex-wrap items-center gap-2 border-t border-border pt-3 sm:col-span-2 lg:col-span-1 lg:flex-nowrap lg:border-t-0 lg:pt-0">
-                  <Button as-child variant="outline" size="sm"><router-link
+                  <Button v-if="!event.cancelledAt" as-child variant="outline" size="sm"><router-link
                     :to="{ name: 'CheckIn', params: { id: event.id } }"
                     ><ScanLine class="size-4" aria-hidden="true" />Soát vé</router-link></Button>
 
-                  <Button as-child size="sm" variant="outline"><router-link
+                  <Button v-if="!event.cancelledAt" as-child size="sm" variant="outline"><router-link
                     :to="{ name: 'PromoCodes', params: { id: event.id } }"
                     ><Percent class="size-4" aria-hidden="true" />Mã giảm giá</router-link></Button>
 
-                  <Button as-child size="sm" variant="outline"><router-link
+                  <Button v-if="!event.cancelledAt" as-child size="sm" variant="outline"><router-link
                     :to="{ name: 'EventStaff', params: { id: event.id } }"
                     :aria-label="`Nhân viên soát vé ${event.title}`"
                     ><Users class="size-4" aria-hidden="true" />Nhân viên</router-link></Button>
@@ -281,6 +335,12 @@ onUnmounted(() => {
                     :to="{ name: 'EventAttendees', params: { id: event.id } }"
                     :aria-label="`Khách tham dự ${event.title}`"
                     ><ClipboardList class="size-4" aria-hidden="true" />Khách tham dự</router-link></Button>
+
+                  <Button v-if="event.cancelledAt" as-child size="sm" variant="outline">
+                    <router-link :to="{ name: 'EventRefunds', params: { id: event.id } }">
+                      <Undo2 class="size-4" aria-hidden="true" />Hoàn tiền<span v-if="event.pendingRefunds > 0" class="text-xs tabular-nums text-muted-foreground"> · {{ event.pendingRefunds }}</span>
+                    </router-link>
+                  </Button>
 
                   <DropdownMenu>
                     <DropdownMenuTrigger as-child>
@@ -293,11 +353,14 @@ onUnmounted(() => {
                       <DropdownMenuItem as-child class="sm:hidden">
                         <router-link :to="{ name: 'EventAttendees', params: { id: event.id } }"><ClipboardList class="size-4" aria-hidden="true" />Khách tham dự</router-link>
                       </DropdownMenuItem>
-                      <DropdownMenuItem as-child>
+                      <DropdownMenuItem v-if="!event.cancelledAt" as-child>
                         <router-link :to="{ name: 'EditEvent', params: { id: event.id } }"><Pencil class="size-4" aria-hidden="true" />Sửa</router-link>
                       </DropdownMenuItem>
                       <DropdownMenuItem as-child>
                         <router-link :to="{ name: 'SalesDashboard', query: { eventId: event.id } }"><BarChart3 class="size-4" aria-hidden="true" />Thống kê bán vé</router-link>
+                      </DropdownMenuItem>
+                      <DropdownMenuItem v-if="!event.cancelledAt && phaseOf(event) !== 'ended'" variant="destructive" class="text-destructive" @select="openCancel(event)">
+                        <Ban class="size-4" aria-hidden="true" />Huỷ sự kiện
                       </DropdownMenuItem>
                       <DropdownMenuItem variant="destructive" class="text-destructive" @select="pendingDelete = event"><Trash2 class="size-4" aria-hidden="true" />Xoá</DropdownMenuItem>
                     </DropdownMenuContent>
@@ -321,6 +384,37 @@ onUnmounted(() => {
         @change="changePage"
       />
     </div>
+
+    <Dialog :open="pendingCancel !== null" @update:open="open => { if (!open) closeCancel() }">
+      <DialogContent :show-close-button="false" class="max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-sm">
+        <DialogHeader>
+          <DialogTitle class="break-words">Huỷ sự kiện {{ pendingCancel?.title }}</DialogTitle>
+          <DialogDescription>
+            Sự kiện sẽ ngừng bán vé, mọi đơn sẽ bị huỷ và vé sẽ hết hiệu lực. Hệ thống sẽ gửi email cho khách.
+            Thao tác này không thể hoàn tác.
+            <span v-if="pendingCancel" class="mt-2 block font-medium text-foreground">Đã bán {{ soldTickets(pendingCancel) }} vé.</span>
+          </DialogDescription>
+        </DialogHeader>
+
+        <form class="space-y-4" @submit.prevent="confirmCancel">
+          <div class="space-y-2">
+            <label for="event-cancel-reason" class="font-medium">Lý do huỷ</label>
+            <Textarea id="event-cancel-reason" v-model="cancelReason" :maxlength="500" :disabled="cancelBusy" aria-describedby="event-cancel-hint" />
+            <div class="flex flex-wrap justify-between gap-2 text-xs text-muted-foreground">
+              <p id="event-cancel-hint">Lý do sẽ gửi kèm email cho khách (ít nhất 10 ký tự).</p>
+              <span class="font-mono tabular-nums">{{ cancelReason.length }}/500</span>
+            </div>
+          </div>
+          <p v-if="cancelError" role="alert" class="text-sm text-destructive">{{ cancelError }}</p>
+          <DialogFooter>
+            <Button type="button" variant="outline" :disabled="cancelBusy" @click="closeCancel">Quay lại</Button>
+            <Button type="submit" variant="destructive" :disabled="!canSubmitCancel">
+              {{ cancelBusy ? 'Đang huỷ…' : 'Huỷ sự kiện' }}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
 
     <!-- Xác nhận xoá -->
     <ConfirmDialog

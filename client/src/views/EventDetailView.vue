@@ -17,7 +17,7 @@ import AppAlert from '../components/AppAlert.vue';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
 import EventActions from '../components/EventActions.vue';
 import EventBanner from '../components/EventBanner.vue';
-import { ArrowLeft, CalendarDays, MapPin, Clock, Minus, Plus, Pencil, Trash2, Ticket, TicketPercent, CircleAlert, Bell, ChevronDownIcon } from '@lucide/vue';
+import { ArrowLeft, Ban, CalendarDays, MapPin, Clock, Minus, Plus, Pencil, Trash2, Ticket, TicketPercent, CircleAlert, Bell, ChevronDownIcon } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -49,7 +49,7 @@ async function checkQueue() {
   queueError.value = '';
   queueChecking.value = false;
   const current = event.value;
-  if (!current?.queueEnabled || !authStore.isAuthenticated) return;
+  if (!current?.queueEnabled || current.cancelledAt || !authStore.isAuthenticated) return;
   queueChecking.value = true;
   try {
     const result = await queueStore.status(current.id);
@@ -61,7 +61,7 @@ async function checkQueue() {
   }
 }
 function enterQueue() {
-  if (!event.value) return;
+  if (!event.value || isCancelled.value) return;
   const target = { name: 'WaitingRoom', params: { id: event.value.id } };
   void router.push(authStore.isAuthenticated ? target : { name: 'Login', query: { redirect: router.resolve(target).fullPath } });
 }
@@ -90,8 +90,9 @@ const canManageEvent = computed(() =>
  */
 const event = ref<EventItem | null>(null);
 const isLoading = ref(false);
+const isCancelled = computed(() => !!event.value?.cancelledAt);
 const now = ref(Date.now());
-watch(() => [event.value?.id, event.value?.queueEnabled, authStore.isAuthenticated, route.query.queuePass], () => void checkQueue());
+watch(() => [event.value?.id, event.value?.queueEnabled, event.value?.cancelledAt, authStore.isAuthenticated, route.query.queuePass], () => void checkQueue());
 const saleTimer = setInterval(() => { now.value = Date.now(); }, 1000);
 const saleLabel = (ticket: TicketType) => {
   if (ticket.saleStart && new Date(ticket.saleStart).getTime() > now.value) return `Mở bán lúc ${formatDateTime(ticket.saleStart)}`;
@@ -159,7 +160,7 @@ const ticketSubtotal = (ticket: TicketType) => {
  * giờ bán -> cho user đăng ký nhận báo khi có vé trả về.
  */
 const canJoinWaitlist = (ticket: TicketType): boolean =>
-  ticket.availableQuantity <= 0 && !isEnded.value && !saleLabel(ticket) && !!event.value;
+  ticket.availableQuantity <= 0 && !isEnded.value && !isCancelled.value && !saleLabel(ticket) && !!event.value;
 
 const isWaitingTicket = (ticket: TicketType): boolean =>
   !!event.value && waitlistStore.isWaiting(event.value.id, ticket.id);
@@ -188,7 +189,7 @@ const hiddenTicketCount = computed(() =>
 
 const handleWaitlist = async (ticket: TicketType) => {
   const eventId = event.value?.id;
-  if (!eventId || waitlistBusyId.value) return;
+  if (!eventId || isCancelled.value || waitlistBusyId.value) return;
 
   // POST/DELETE waitlist cần Bearer token -> chưa đăng nhập thì sang trang login
   if (!authStore.isAuthenticated) {
@@ -249,6 +250,7 @@ const loadEvent = async (id: string) => {
 
     if (controller.signal.aborted) return;
     event.value = loaded;
+    if (loaded.cancelledAt) return;
     void promoStore.fetchEventOffers(loaded.id, controller.signal).then(data => {
       if (!controller.signal.aborted) offers.value = data;
     }).catch(() => {});
@@ -318,7 +320,7 @@ const normalizeQuantity = (ticket: TicketType) => {
 const handleBook = async (ticket: TicketType) => {
   if (submittingId.value) return;
   errorMessage.value = '';
-  if (saleLabel(ticket) || isEnded.value) return;
+  if (!event.value || isCancelled.value || saleLabel(ticket) || isEnded.value) return;
 
   // POST /orders yêu cầu Bearer token -> chưa đăng nhập thì đẩy sang login
   // kèm `redirect` để sau khi đăng nhập quay lại đúng sự kiện này.
@@ -430,6 +432,13 @@ const handleDelete = async () => {
       <Button variant="outline" size="sm" class="mb-4" @click="router.push({ name: 'Home' })">
         <ArrowLeft class="size-4" aria-hidden="true" />Quay lại danh sách
       </Button>
+      <section v-if="isCancelled" class="mb-4 flex items-start gap-3 rounded-sm bg-destructive/10 p-4">
+        <Ban class="mt-0.5 size-5 shrink-0 text-destructive" aria-hidden="true" />
+        <div class="min-w-0">
+          <h2 class="font-semibold text-destructive">Sự kiện đã bị huỷ</h2>
+          <p v-if="event.cancelReason" class="mt-1 whitespace-pre-wrap break-words text-sm">{{ event.cancelReason }}</p>
+        </div>
+      </section>
       <EventBanner :src="event.bannerUrl" :alt="event.title" class="rounded-lg [&>img]:aspect-video lg:[&>img]:aspect-[21/9]">
         <template #placeholder>
           <div class="flex aspect-[3/1] items-end rounded-sm bg-tone p-6 text-tone-foreground sm:aspect-[4/1] sm:p-10">
@@ -442,13 +451,13 @@ const handleDelete = async () => {
         <div class="min-w-0 space-y-3">
           <div class="flex flex-wrap items-center gap-2">
             <span v-if="event.category" class="inline-flex items-center gap-1.5 rounded-full bg-tone-soft px-2.5 py-0.5 text-xs font-semibold uppercase tracking-widest text-tone-ink"><span class="size-2 rounded-full bg-tone" aria-hidden="true" />{{ categoryLabel(event.category) }}</span>
-            <Badge :variant="eventPhase === 'ended' ? 'muted' : eventPhase === 'ongoing' ? 'success' : 'info'">{{ phaseLabel }}</Badge>
+            <Badge v-if="!isCancelled" :variant="eventPhase === 'ended' ? 'muted' : eventPhase === 'ongoing' ? 'success' : 'info'">{{ phaseLabel }}</Badge>
           </div>
           <h1 class="break-words text-4xl font-extrabold leading-[0.95] sm:text-6xl [font-stretch:75%]">{{ event.title }}</h1>
           <EventActions :event="event" class="-ml-2" />
         </div>
         <div v-if="canManageEvent" class="flex shrink-0 flex-wrap gap-2">
-          <Button as-child variant="outline" class="rounded-md"><router-link :to="{ name: 'EditEvent', params: { id: event.id } }"><Pencil />Chỉnh sửa sự kiện</router-link></Button>
+          <Button v-if="!isCancelled" as-child variant="outline" class="rounded-md"><router-link :to="{ name: 'EditEvent', params: { id: event.id } }"><Pencil />Chỉnh sửa sự kiện</router-link></Button>
           <Button variant="destructive" class="rounded-md" :disabled="isDeleting" @click="deleteDialogOpen = true"><Trash2 />{{ isDeleting ? 'Đang xóa...' : 'Xóa sự kiện' }}</Button>
         </div>
       </div>
@@ -486,7 +495,7 @@ const handleDelete = async () => {
           </section>
         </div>
 
-        <aside id="ticket-selection" ref="ticketSection" class="min-w-0 scroll-mt-20 lg:sticky lg:top-20" aria-label="Đặt vé sự kiện">
+        <aside v-if="!isCancelled" id="ticket-selection" ref="ticketSection" class="min-w-0 scroll-mt-20 lg:sticky lg:top-20" aria-label="Đặt vé sự kiện">
           <!-- Khung chọn vé là một tấm vé giấy: cuống màu danh mục ở trên, đường xé có khía. -->
           <Card class="paper ticket-notch gap-0 overflow-hidden rounded-none border-0 py-0 shadow-none ring-0" :data-tone="event.category || undefined" style="--cut: 4.5rem">
             <div class="flex h-[4.5rem] items-center justify-between gap-3 border-b-2 border-dashed border-paper-foreground/25 bg-tone px-5 text-tone-foreground sm:px-6" aria-hidden="true">
@@ -562,7 +571,7 @@ const handleDelete = async () => {
         </aside>
       </div>
     </div>
-    <div v-if="event && !isLoading && !loadError && !isEnded && (!event.queueEnabled || queueActive) && saleableTickets.length && !ticketSectionVisible" class="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden">
+    <div v-if="event && !isLoading && !loadError && !isCancelled && !isEnded && (!event.queueEnabled || queueActive) && saleableTickets.length && !ticketSectionVisible" class="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden">
       <div class="mx-auto flex max-w-6xl items-center justify-between gap-4">
         <p class="text-sm text-muted-foreground">Từ <span class="text-brand font-semibold tabular-nums">{{ lowestPrice === 0 ? 'Miễn phí' : formatPrice(lowestPrice) }}</span></p>
         <Button class="bg-brand text-brand-foreground hover:bg-brand/90" aria-controls="ticket-selection" @click="scrollToTickets">Chọn vé</Button>

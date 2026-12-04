@@ -84,7 +84,8 @@ export function listCacheKey(
 }
 
 export function detailCacheKey(eventId: string): string {
-  return `event:detail:${eventId}`;
+  // Tách cache chi tiết cũ chưa có trạng thái huỷ.
+  return `event:detail:v2:${eventId}`;
 }
 
 /** Version hiện tại của cache danh sách. Lỗi Redis -> version dự phòng (sẽ MISS). */

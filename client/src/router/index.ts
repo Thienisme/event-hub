@@ -99,6 +99,12 @@ const router = createRouter({
       meta: { requiresAuth: true, organizerOnly: true, title: 'Khách tham dự' },
     },
     {
+      path: '/my-events/:id/refunds',
+      name: 'EventRefunds',
+      component: () => import('@/views/EventRefundsView.vue'),
+      meta: { requiresAuth: true, organizerOnly: true, title: 'Hoàn tiền' },
+    },
+    {
       // Các sự kiện mình được gán làm nhân viên soát vé
       path: '/check-in',
       name: 'CheckInEvents',

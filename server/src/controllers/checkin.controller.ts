@@ -63,7 +63,7 @@ const TICKET_SELECT = {
  * trả `count = 0`. Không được đổi thành kiểu "đọc thấy chưa check-in rồi mới ghi":
  * hai request đọc cùng lúc đều thấy NULL và cùng báo hợp lệ.
  *
- * Trạng thái đơn đọc trước là đủ tin: CONFIRMED là trạng thái cuối, không đổi nữa.
+ * Khoá chia sẻ sự kiện khi ghi để soát vé và huỷ sự kiện có thứ tự rõ ràng.
  */
 export const checkInTicket = async (req: Request, res: Response) => {
   try {
@@ -103,14 +103,6 @@ export const checkInTicket = async (req: Request, res: Response) => {
       holderName: (ticket.holder ?? ticket.order.user).fullName,
     };
 
-    if (!parsed && event.dynamicQrOnly) {
-      return res.status(409).json({
-        result: 'STATIC_QR_NOT_ALLOWED',
-        message: 'Sự kiện chỉ nhận mã QR động, nhờ khách mở vé trên điện thoại!',
-        ticket: info,
-      });
-    }
-
     if (ticket.order.status !== 'CONFIRMED') {
       return res.status(409).json({
         result: 'NOT_CONFIRMED',
@@ -119,13 +111,28 @@ export const checkInTicket = async (req: Request, res: Response) => {
       });
     }
 
+    if (!parsed && event.dynamicQrOnly) {
+      return res.status(409).json({
+        result: 'STATIC_QR_NOT_ALLOWED',
+        message: 'Sự kiện chỉ nhận mã QR động, nhờ khách mở vé trên điện thoại!',
+        ticket: info,
+      });
+    }
+
     const now = new Date();
-    const claimed = await prisma.ticket.updateMany({
-      // Kèm `qrCode` vừa tra: vé bị chuyển nhượng giữa lúc tra mã và lúc chiếm
-      // (qrCode đã đổi) thì mã cũ không được soát.
-      where: { id: ticket.id, checkedInAt: null, qrCode: ticket.qrCode },
-      data: { checkedInAt: now, checkedInById: req.user!.userId },
+    const claimed = await prisma.$transaction(async tx => {
+      const [current] = await tx.$queryRaw<Array<{ cancelledAt: Date | null }>>`
+        SELECT cancelledAt FROM events WHERE id = ${event.id} FOR SHARE`;
+      if (!current || current.cancelledAt) return null;
+      return tx.ticket.updateMany({
+        // Kèm mã vừa tra để vé đã đổi người giữ không soát được bằng mã cũ.
+        where: { id: ticket.id, checkedInAt: null, qrCode: ticket.qrCode },
+        data: { checkedInAt: now, checkedInById: req.user!.userId },
+      });
     });
+    if (!claimed) {
+      return res.status(409).json({ result: 'NOT_CONFIRMED', message: 'Sự kiện đã bị huỷ!', ticket: info });
+    }
 
     if (claimed.count === 0) {
       const used = await prisma.ticket.findUnique({

@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { Prisma, OrderStatus } from '@prisma/client';
 import prisma from '../utils/prisma';
+import { runWithDeadlockRetry } from '../utils/deadlockRetry';
 import { notifyWaitlist, returnedQuantities } from '../utils/waitlistNotify';
 import { hasActivePass, releasePass } from '../utils/waitingRoom';
 import { redlock } from '../config/redis';
@@ -54,9 +55,11 @@ export const createOrder = async (req: Request, res: Response) => {
   try {
     const queueTarget = await prisma.ticketType.findUnique({
       where: { id: ticketTypeId },
-      select: { eventId: true, event: { select: { queueEnabled: true } } },
+      select: { eventId: true, event: { select: { queueEnabled: true, cancelledAt: true } } },
     });
-    if (queueTarget?.event.queueEnabled && !await hasActivePass(queueTarget.eventId, userId)) {
+    if (!queueTarget) throw new AppError('Loại vé không tồn tại!');
+    if (queueTarget.event.cancelledAt) throw new AppError('Sự kiện đã bị huỷ!', 409);
+    if (queueTarget.event.queueEnabled && !await hasActivePass(queueTarget.eventId, userId)) {
       return res.status(409).json({
         message: 'Bạn cần xếp hàng trong phòng chờ trước khi đặt vé!', code: 'QUEUE_REQUIRED',
       });
@@ -65,7 +68,7 @@ export const createOrder = async (req: Request, res: Response) => {
     lock = await redlock.acquire([lockKey], ttl);
 
     // 2. Thực thi Prisma Transaction
-    const result = await prisma.$transaction(async (tx) => {
+    const result = await runWithDeadlockRetry(async (tx) => {
       // Hạn mức theo tài khoản. Phải khoá dòng user TRƯỚC khi đọc gì khác:
       // Redlock khoá theo loại vé nên không xếp hàng được các đơn của cùng một người
       // ở nhiều loại vé. Câu này cũng phải là câu đầu tiên của transaction, vì
@@ -73,24 +76,24 @@ export const createOrder = async (req: Request, res: Response) => {
       // khoá thì `count` bên dưới không thấy đơn vừa commit và hạn mức bị vượt.
       await tx.$queryRaw`SELECT id FROM \`users\` WHERE id = ${userId} FOR UPDATE`;
 
-      const target = await tx.ticketType.findUnique({
-        where: { id: ticketTypeId },
-        select: { eventId: true },
+      // Giữ thứ tự user → sự kiện → tồn kho. Huỷ giữ FOR UPDATE trên cùng
+      // sự kiện, nên chỉ quét đơn sau khi các giao dịch đặt vé trước đó commit.
+      const [event] = await tx.$queryRaw<Array<{ cancelledAt: Date | null }>>`
+        SELECT cancelledAt FROM events WHERE id = ${queueTarget.eventId} FOR SHARE`;
+      if (!event) throw new AppError('Loại vé không tồn tại!');
+      if (event.cancelledAt) throw new AppError('Sự kiện đã bị huỷ!', 409);
+
+      const heldTickets = await tx.ticket.count({
+        where: {
+          ticketType: { eventId: queueTarget.eventId },
+          order: { userId, status: { in: ACTIVE_ORDER_STATUSES } },
+        },
       });
 
-      if (target) {
-        const heldTickets = await tx.ticket.count({
-          where: {
-            ticketType: { eventId: target.eventId },
-            order: { userId, status: { in: ACTIVE_ORDER_STATUSES } },
-          },
-        });
-
-        if (heldTickets + quantity > MAX_TICKETS_PER_USER_PER_EVENT) {
-          throw new AppError(
-            `Mỗi tài khoản chỉ được giữ tối đa ${MAX_TICKETS_PER_USER_PER_EVENT} vé cho một sự kiện, bạn đang có ${heldTickets} vé!`
-          );
-        }
+      if (heldTickets + quantity > MAX_TICKETS_PER_USER_PER_EVENT) {
+        throw new AppError(
+          `Mỗi tài khoản chỉ được giữ tối đa ${MAX_TICKETS_PER_USER_PER_EVENT} vé cho một sự kiện, bạn đang có ${heldTickets} vé!`
+        );
       }
 
       // CHỐT CHẶN THẬT NẰM Ở ĐÂY.
@@ -207,7 +210,7 @@ export const createOrder = async (req: Request, res: Response) => {
     await lock.release().catch(() => {});
     lock = undefined;
 
-    if (queueTarget?.event.queueEnabled) {
+    if (queueTarget.event.queueEnabled) {
       await releasePass(result.eventId, userId)
         .catch(error => logUnexpectedError('createOrder:releasePass', error));
     }
@@ -273,7 +276,7 @@ export const MYOrders = async (req: Request, res: Response) => {
               ticketType: {
                 include: {
                   event: {
-                    select: { title: true, startTime: true, location: true, bannerUrl: true, slug: true, endTime: true, category: true, queueEnabled: true, dynamicQrOnly: true, queueActiveLimit: true },
+                    select: { title: true, startTime: true, location: true, bannerUrl: true, slug: true, endTime: true, cancelledAt: true, cancelReason: true, category: true, queueEnabled: true, dynamicQrOnly: true, queueActiveLimit: true },
                   },
                 },
               },
@@ -310,7 +313,7 @@ export const MYOrders = async (req: Request, res: Response) => {
         ticketType: {
           select: {
             name: true, price: true,
-            event: { select: { id: true, title: true, slug: true, startTime: true, endTime: true, location: true, bannerUrl: true, category: true, dynamicQrOnly: true } },
+            event: { select: { id: true, title: true, slug: true, startTime: true, endTime: true, cancelledAt: true, cancelReason: true, location: true, bannerUrl: true, category: true, dynamicQrOnly: true } },
           },
         },
         transfers: { where: { toUserId: userId }, orderBy: { createdAt: 'desc' }, take: 1, select: { fromUser: { select: { fullName: true } } } },
@@ -438,7 +441,7 @@ export const cancelOrder = async (req: Request, res: Response) => {
 /** Dữ liệu thanh toán không bao gồm chi tiết giao dịch của cổng. */
 const CHECKOUT_INCLUDE = {
   tickets: { include: { ticketType: { include: {
-    event: { select: { title: true, startTime: true, location: true, slug: true, bannerUrl: true, endTime: true, category: true } },
+    event: { select: { title: true, startTime: true, location: true, slug: true, bannerUrl: true, endTime: true, cancelledAt: true, cancelReason: true, category: true } },
   } } } },
   promoCode: { select: { code: true } },
   _count: { select: { payments: true } },

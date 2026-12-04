@@ -38,6 +38,8 @@ export interface EventItem {
   category?: EventCategory;
   startTime: string;
   endTime: string;
+  cancelledAt: string | null;
+  cancelReason: string | null;
   organizerId: string;
   organizer?: EventOrganizer;
   ticketTypes?: TicketType[];

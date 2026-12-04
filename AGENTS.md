@@ -25,6 +25,7 @@ Hệ thống bán vé sự kiện: `client/` (Vue 3, Pinia, Tailwind, shadcn-vue
 | Soát vé QR (check-in) | `server/src/controllers/checkin.controller.ts`, `client/src/views/CheckInView.vue` |
 | Nhân viên soát vé | `server/src/controllers/eventStaff.controller.ts`, `client/src/views/EventStaffView.vue`, `client/src/views/CheckInEventsView.vue`, `server/test-event-staff.cjs` |
 | Khách tham dự, xuất CSV, gửi email | `server/src/controllers/attendee.controller.ts`, `server/src/utils/csv.ts`, `server/src/utils/broadcastEmail.ts`, `server/test-attendees.cjs` |
+| Huỷ sự kiện, ghi nhận hoàn tiền | `server/src/controllers/eventCancellation.controller.ts`, `server/src/utils/cancelEventEmail.ts`, `server/test-cancel-event.cjs` |
 | Sự kiện, loại vé | `server/src/controllers/event.controller.ts` |
 | Danh mục, bộ lọc danh sách sự kiện | `server/src/utils/eventFilters.ts`, `client/src/utils/categories.ts`, `client/src/views/HomeView.vue` |
 | Đăng nhập, phân quyền | `server/src/middlewares/auth.middleware.ts`, `server/src/utils/userState.ts` |
@@ -102,6 +103,13 @@ Luồng request: `routes/` gắn middleware theo thứ tự `authenticate` → `
 - Đơn `EXPIRED` và `CANCELLED` vẫn giữ dòng `Ticket`, mà `tickets -> ticket_types` là FK `RESTRICT`. Xoá sự kiện hoặc loại vé phải xoá các đơn đó trong cùng transaction (`deleteReleasedOrdersOf`).
 - `updateEvent` đối chiếu loại vé theo `id` và dùng `increment` theo chênh lệch. `ticketTypes` là `undefined` nghĩa là không đụng tới, `[]` nghĩa là xoá hết các loại chưa bán.
 - MySQL từ chối `deleteMany` có điều kiện quan hệ (lỗi 1093): tìm id trước rồi xoá theo id.
+
+### Huỷ sự kiện và hoàn tiền
+
+- `POST /api/events/:id/cancel` chỉ dành cho chủ sự kiện hoặc ADMIN. Transaction huỷ khoá dòng `events` bằng `FOR UPDATE`; `createOrder` khoá user trước rồi giữ `FOR SHARE` trên cùng dòng sự kiện tới commit để lượt huỷ quét đủ đơn.
+- Huỷ đơn PENDING trả kho và lượt mã giảm giá. Huỷ đơn CONFIRMED giữ nguyên tồn kho, đặt `refundStatus: PENDING` nếu đơn có tiền, rồi báo email cho người mua và người đang giữ vé chuyển nhượng sau commit.
+- Hoàn tiền làm tay ngoài hệ thống. API refunds ghi nhận `REFUNDED`, thời điểm và người thao tác. `deleteEvent` chặn khi còn đơn `refundStatus: PENDING`.
+- Test `npm run test:cancel-event` dùng MySQL tạm có tên chứa test/tmp/temp, bật MOCK và dùng chung `MAIL_OUTBOX_DIR` với server.
 
 ### Thanh toán, mã giảm giá, danh sách chờ
 

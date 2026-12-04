@@ -5,13 +5,16 @@ import { AppError, handleControllerError } from '../utils/errors';
 import { applicablePromo, computeDiscount, publicOfferWhere, hasRemainingUses, publicOffer } from '../utils/promo';
 import { exceedsOrderAmount } from '../utils/validation';
 
-async function requireOwner(tx: Prisma.TransactionClient, eventId: string, req: Request) {
+async function requireOwner(tx: Prisma.TransactionClient, eventId: string, req: Request, writing = false) {
+  const [locked] = writing ? await tx.$queryRaw<Array<{ cancelledAt: Date | null }>>`
+    SELECT cancelledAt FROM events WHERE id = ${eventId} FOR SHARE` : [];
   const event = await tx.event.findUnique({ where: { id: eventId }, select: { organizerId: true } });
   if (!event) throw new AppError('Không tìm thấy sự kiện!', 404);
   if (req.user!.currentRole !== 'ADMIN' &&
       (req.user!.currentRole !== 'ORGANIZER' || event.organizerId !== req.user!.userId)) {
     throw new AppError('Bạn không có quyền quản lý mã giảm giá của sự kiện này!', 403);
   }
+  if (locked?.cancelledAt) throw new AppError('Sự kiện đã bị huỷ!', 409);
 }
 
 /** Kiểm tra cấu hình sau khi ghép PATCH với dữ liệu hiện tại. */
@@ -46,7 +49,7 @@ export const listPromoCodes = async (req: Request, res: Response) => {
 export const createPromoCode = async (req: Request, res: Response) => {
   try {
     const data = await prisma.$transaction(async tx => {
-      await requireOwner(tx, req.params.id, req);
+      await requireOwner(tx, req.params.id, req, true);
       const input = promoData(req.body) as Prisma.PromoCodeUncheckedCreateInput;
       checkConfiguration({ ...input, discountValue: input.discountValue.toString() });
       return tx.promoCode.create({ data: { ...input, eventId: req.params.id } });
@@ -61,7 +64,7 @@ export const updatePromoCode = async (req: Request, res: Response) => {
       // Đọc thông tin nội bộ để xác định sự kiện, chưa trả dữ liệu mã cho người gọi.
       const found = await tx.promoCode.findUnique({ where: { id: req.params.id } });
       if (!found) throw new AppError('Mã giảm giá không tồn tại!', 404);
-      await requireOwner(tx, found.eventId, req);
+      await requireOwner(tx, found.eventId, req, true);
       // Khoá dòng để maxUses không thấp hơn usedCount kể cả khi đang có người đặt vé.
       const [current] = await tx.$queryRaw<Array<typeof found>>`SELECT * FROM promo_codes WHERE id = ${found.id} FOR UPDATE`;
       if (!current) throw new AppError('Mã giảm giá không tồn tại!', 404);

@@ -1,8 +1,9 @@
+import { cancelEvent, listEventRefunds, markEventRefunded } from '../controllers/eventCancellation.controller';
 import { Router } from 'express';
 import { createEvent, getEventCategories, getEventHighlights, getEvents, getEventById, updateEvent, deleteEvent } from '../controllers/event.controller';
 import { authenticate, authorize } from '../middlewares/auth.middleware';
 import { checkInTicket, getCheckInStats } from '../controllers/checkin.controller';
-import { validateBody, createEventSchema, checkInSchema, createPromoSchema, addEventStaffSchema, createBroadcastSchema } from '../utils/validation';
+import { validateBody, cancelEventSchema, createEventSchema, checkInSchema, createPromoSchema, addEventStaffSchema, createBroadcastSchema } from '../utils/validation';
 import { addEventStaff, listEventStaff, removeEventStaff } from '../controllers/eventStaff.controller';
 import { eventStaffRateLimiter } from '../middlewares/rateLimit.middleware';
 
@@ -33,6 +34,10 @@ router.get('/:id', getEventById);
 router.post('/', authenticate, authorize('ORGANIZER', 'ADMIN'), validateBody(createEventSchema), createEvent);
 router.put('/:id', authenticate, authorize('ORGANIZER', 'ADMIN'), validateBody(createEventSchema), updateEvent);
 router.delete('/:id', authenticate, authorize('ORGANIZER', 'ADMIN'), deleteEvent);
+
+router.post('/:id/cancel', authenticate, authorize('ORGANIZER', 'ADMIN'), validateBody(cancelEventSchema), cancelEvent);
+router.get('/:id/refunds', authenticate, authorize('ORGANIZER', 'ADMIN'), listEventRefunds);
+router.post('/:id/refunds/:orderId', authenticate, authorize('ORGANIZER', 'ADMIN'), markEventRefunded);
 
 // Soát vé: ORGANIZER của chính sự kiện, ADMIN hoặc nhân viên soát vé được gán.
 // Không dùng authorize(role) vì nhân viên thường là CUSTOMER; controller kiểm quyền.

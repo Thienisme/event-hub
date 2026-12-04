@@ -59,3 +59,21 @@ export async function availableTicket(request: APIRequestContext, organizerId?: 
   }
   throw new Error('Dữ liệu demo không còn sự kiện sắp diễn ra có vé trả phí đang mở bán.');
 }
+
+export async function createPaidEvent(request: APIRequestContext, headers: ReturnType<typeof authorization>) {
+  const start = Date.now() + 7 * 24 * 60 * 60 * 1000;
+  const response = await request.post(`${apiURL}/events`, {
+    headers,
+    data: {
+      title: `Sự kiện kiểm thử huỷ vé ${Date.now()}`,
+      location: 'Thành phố Hồ Chí Minh',
+      category: 'OTHER',
+      startTime: new Date(start).toISOString(),
+      endTime: new Date(start + 2 * 60 * 60 * 1000).toISOString(),
+      ticketTypes: [{ name: 'Vé phổ thông', price: 150000, totalQuantity: 10 }],
+    },
+  });
+  await expect(response).toBeOK();
+  const { event }: { event: DemoEvent } = await response.json();
+  return event;
+}

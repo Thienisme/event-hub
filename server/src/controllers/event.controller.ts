@@ -1,3 +1,4 @@
+import { runWithDeadlockRetry } from '../utils/deadlockRetry';
 import { Request, Response } from 'express';
 import { EventCategory, Prisma } from '@prisma/client';
 import prisma from '../utils/prisma';
@@ -139,6 +140,7 @@ export const getEvents = async (req: Request, res: Response) => {
     const { value: result, source } = await cacheGetOrLoad(cacheKey, async () => {
       const now = new Date();
       const whereCondition: Prisma.EventWhereInput = {
+        cancelledAt: null,
         category: filters.category,
         location: filters.location ? { contains: filters.location } : undefined,
         startTime: filters.from || filters.to ? { gte: filters.from, lte: filters.to } : undefined,
@@ -191,7 +193,7 @@ export const getEventCategories = async (_req: Request, res: Response) => {
     const { value } = await cacheGetOrLoad(`events:list:v${version}:categories`, async () => {
       const groups = await prisma.event.groupBy({
         by: ['category'],
-        where: { endTime: { gt: new Date() } },
+        where: { cancelledAt: null, endTime: { gt: new Date() } },
         _count: { _all: true },
       });
       const counts = new Map(groups.map(group => [group.category, group._count._all]));
@@ -211,7 +213,7 @@ export const getEventHighlights = async (_req: Request, res: Response) => {
       const weekEnd = new Date(now.getTime() + 7 * 86400000);
       // Demo nhỏ: chỉ đọc tối đa 200 sự kiện chưa kết thúc mới nhất rồi lọc bằng JS.
       const events = await prisma.event.findMany({
-        where: { endTime: { gt: now } },
+        where: { cancelledAt: null, endTime: { gt: now } },
         take: 200,
         orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
         include: PUBLIC_EVENT_INCLUDE,
@@ -311,6 +313,8 @@ export const updateEvent = async (req: Request, res: Response) => {
       return res.status(403).json({ message: 'Bạn không có quyền sửa sự kiện này!' });
     }
 
+    if (existingEvent.cancelledAt) throw new AppError('Sự kiện đã bị huỷ!', 409);
+
     const effectiveTickets = ticketTypesInput ?? existingEvent.ticketTypes;
     for (const ticket of effectiveTickets) {
       const old = 'id' in ticket ? existingEvent.ticketTypes.find(t => t.id === ticket.id) : undefined;
@@ -407,8 +411,8 @@ export const updateEvent = async (req: Request, res: Response) => {
     // nếu có người mua chen giữa lúc đọc và lúc ghi, phép cộng vẫn đúng
     // (available = total - sold), còn gán tuyệt đối sẽ ghi đè mất lượt mua đó.
     const updatedEvent = await prisma.$transaction(async (tx) => {
-      await tx.event.update({
-        where: { id },
+      const changed = await tx.event.updateMany({
+        where: { id, cancelledAt: null },
         data: {
           title,
           description,
@@ -422,6 +426,8 @@ export const updateEvent = async (req: Request, res: Response) => {
           endTime: new Date(endTime),
         },
       });
+
+      if (!changed.count) throw new AppError('Sự kiện đã bị huỷ!', 409);
 
       for (const plan of updates) {
         const result = await tx.ticketType.updateMany({
@@ -515,7 +521,6 @@ export const deleteEvent = async (req: Request, res: Response) => {
     // Kiểm tra sự kiện tồn tại
     const existingEvent = await prisma.event.findUnique({
       where: { id },
-      include: { ticketTypes: { select: { id: true } } },
     });
 
     if (!existingEvent) {
@@ -531,11 +536,15 @@ export const deleteEvent = async (req: Request, res: Response) => {
     // Xóa sự kiện (cascade xóa ticket types), kèm các đơn đã hết hạn hoặc bị huỷ của nó.
     // Còn đơn PENDING/CONFIRMED thì FK RESTRICT giữ lại -> P2003 -> rollback cả
     // transaction, nên các đơn đó cũng không bị xoá oan.
-    await prisma.$transaction(async (tx) => {
-      await deleteReleasedOrdersOf(
-        tx,
-        existingEvent.ticketTypes.map((ticketType) => ticketType.id)
-      );
+    await runWithDeadlockRetry(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM events WHERE id = ${id} FOR UPDATE`;
+      const ticketTypes = await tx.ticketType.findMany({ where: { eventId: id }, select: { id: true } });
+      const pending = await tx.order.findFirst({
+        where: { refundStatus: 'PENDING', tickets: { some: { ticketType: { eventId: id } } } },
+        select: { id: true },
+      });
+      if (pending) throw new AppError('Còn đơn chưa hoàn tiền, chưa thể xoá sự kiện!', 409);
+      await deleteReleasedOrdersOf(tx, ticketTypes.map(ticketType => ticketType.id));
       await tx.event.delete({ where: { id } });
     });
 
