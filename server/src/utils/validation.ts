@@ -77,6 +77,8 @@ export const LIMITS = {
   LOCATION: 255,
   BANNER_URL: 500,
   TICKET_NAME: 100,
+  BROADCAST_SUBJECT: 150,
+  BROADCAST_MESSAGE: 5000, // Vừa cột TEXT cả khi dùng utf8mb4.
   // 9.999.999.999,99 — biên trên của DECIMAL(12,2)
   PRICE: 9_999_999_999.99,
   // Biên trên của MySQL INTEGER
@@ -349,4 +351,15 @@ export const addEventStaffSchema = z.object({
 
 export const transferTicketSchema = z.object({
   email: z.string({ message: 'Email không hợp lệ!' }).trim().toLowerCase().max(255, 'Email không hợp lệ!').email('Email không hợp lệ!'),
+});
+
+export const createBroadcastSchema = z.object({
+  subject: z.string({ error: 'Tiêu đề email phải là chuỗi!' }).trim()
+    .min(3, 'Tiêu đề email phải có ít nhất 3 ký tự!')
+    .max(LIMITS.BROADCAST_SUBJECT, `Tiêu đề email không được vượt quá ${LIMITS.BROADCAST_SUBJECT} ký tự!`)
+    // Tiêu đề email là một dòng: chặn ký tự xuống dòng.
+    .refine((value) => !/[\r\n]/.test(value), 'Tiêu đề email phải nằm trên một dòng!'),
+  message: z.string({ error: 'Lời nhắn phải là chuỗi!' }).trim()
+    .min(10, 'Lời nhắn phải có ít nhất 10 ký tự!')
+    .max(LIMITS.BROADCAST_MESSAGE, `Lời nhắn không được vượt quá ${LIMITS.BROADCAST_MESSAGE} ký tự!`),
 });

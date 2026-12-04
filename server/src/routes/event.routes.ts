@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { createEvent, getEventCategories, getEventHighlights, getEvents, getEventById, updateEvent, deleteEvent } from '../controllers/event.controller';
 import { authenticate, authorize } from '../middlewares/auth.middleware';
 import { checkInTicket, getCheckInStats } from '../controllers/checkin.controller';
-import { validateBody, createEventSchema, checkInSchema, createPromoSchema, addEventStaffSchema } from '../utils/validation';
+import { validateBody, createEventSchema, checkInSchema, createPromoSchema, addEventStaffSchema, createBroadcastSchema } from '../utils/validation';
 import { addEventStaff, listEventStaff, removeEventStaff } from '../controllers/eventStaff.controller';
 import { eventStaffRateLimiter } from '../middlewares/rateLimit.middleware';
 
@@ -11,6 +11,8 @@ import { listPromoCodes, createPromoCode, getEventOffers } from '../controllers/
 import { getMyWaitlist } from '../controllers/waitlist.controller';
 
 import { joinEventQueue, getMyQueueStatus, leaveEventQueue } from '../controllers/queue.controller';
+
+import { listAttendees, exportAttendees, listBroadcasts, createBroadcast } from '../controllers/attendee.controller';
 
 const router = Router();
 router.post('/:id/queue', authenticate, joinEventQueue);
@@ -41,5 +43,10 @@ router.get('/:id/check-in/stats', authenticate, getCheckInStats);
 router.get('/:id/staff', authenticate, authorize('ORGANIZER', 'ADMIN'), listEventStaff);
 router.post('/:id/staff', authenticate, authorize('ORGANIZER', 'ADMIN'), eventStaffRateLimiter, validateBody(addEventStaffSchema), addEventStaff);
 router.delete('/:id/staff/:userId', authenticate, authorize('ORGANIZER', 'ADMIN'), removeEventStaff);
+
+router.get('/:id/attendees', authenticate, authorize('ORGANIZER', 'ADMIN'), listAttendees);
+router.get('/:id/attendees/export', authenticate, authorize('ORGANIZER', 'ADMIN'), exportAttendees);
+router.get('/:id/broadcasts', authenticate, authorize('ORGANIZER', 'ADMIN'), listBroadcasts);
+router.post('/:id/broadcasts', authenticate, authorize('ORGANIZER', 'ADMIN'), validateBody(createBroadcastSchema), createBroadcast);
 
 export default router;

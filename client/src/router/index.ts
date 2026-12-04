@@ -92,6 +92,13 @@ const router = createRouter({
       meta: { requiresAuth: true, organizerOnly: true },
     },
     {
+      // Khách tham dự của một sự kiện (ORGANIZER / ADMIN)
+      path: '/my-events/:id/attendees',
+      name: 'EventAttendees',
+      component: () => import('@/views/EventAttendeesView.vue'),
+      meta: { requiresAuth: true, organizerOnly: true, title: 'Khách tham dự' },
+    },
+    {
       // Các sự kiện mình được gán làm nhân viên soát vé
       path: '/check-in',
       name: 'CheckInEvents',
