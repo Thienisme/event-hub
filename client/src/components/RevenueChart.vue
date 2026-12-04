@@ -172,15 +172,6 @@ const summary = computed(() => {
             stroke-dasharray="4 4"
             shape-rendering="crispEdges"
           />
-          <!-- Nhãn đặt sát trục trái để không đè cột mới nhất; viền màu nền giúp đọc được khi đè cột. -->
-          <text
-            :x="PAD.left + 6"
-            :y="y(average) - 5"
-            text-anchor="start"
-            paint-order="stroke"
-            stroke-width="3"
-            class="fill-muted-foreground stroke-background font-mono text-[11px] tabular-nums"
-          >TB {{ compact.format(Math.round(average)) }}</text>
         </g>
 
         <text
@@ -206,6 +197,11 @@ const summary = computed(() => {
       </div>
     </div>
 
+    <!-- Chú giải đường trung bình: đặt ngoài biểu đồ để không đè lên cột -->
+    <p v-if="average > 0" class="flex items-center gap-2 text-xs text-muted-foreground">
+      <svg width="20" height="2" aria-hidden="true" class="shrink-0"><line x1="0" x2="20" y1="1" y2="1" class="stroke-muted-foreground" stroke-width="1" stroke-dasharray="4 4" /></svg>
+      Trung bình mỗi ngày: <span class="font-mono font-semibold tabular-nums text-foreground">{{ formatPrice(Math.round(average)) }}</span>
+    </p>
     <details class="text-sm">
       <summary class="cursor-pointer text-muted-foreground hover:text-foreground">Xem dạng bảng</summary>
       <div class="mt-2 max-h-72 overflow-auto rounded-md border border-border">

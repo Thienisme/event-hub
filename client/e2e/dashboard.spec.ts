@@ -47,7 +47,9 @@ test('bảng điều khiển: số liệu khớp API, lọc theo sự kiện và
   const types = page.getByRole('region', { name: 'Loại vé bán chạy' });
   await expect(types.getByText(ticket.name, { exact: true })).toBeVisible();
   const eventTypes = (await (await request.get(`${apiURL}/organizer/dashboard?eventId=${event.id}`, { headers: organizerHeaders })).json()).data.ticketTypes;
-  await expect(types.getByRole('listitem')).toHaveCount(Math.min(10, eventTypes.length));
+  // Chỉ xếp hạng loại vé đã bán được, mặc định hiện 5 dòng đầu.
+  const soldTypes = eventTypes.filter((t: { sold: number }) => t.sold > 0).length;
+  await expect(types.getByRole('listitem')).toHaveCount(Math.min(5, soldTypes));
 });
 
 test('khách thường không vào được bảng điều khiển', async ({ page, request }) => {
