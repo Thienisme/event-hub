@@ -105,6 +105,8 @@ export const LIMITS = {
   MAX_ORDER_QUANTITY: 100,
 } as const;
 
+export const exceedsOrderTotal = (total: number): boolean => total > LIMITS.MAX_ORDER_AMOUNT;
+
 /**
  * So sánh tổng tiền với biên `MAX_ORDER_AMOUNT`.
  *
@@ -114,7 +116,7 @@ export const LIMITS = {
  */
 export const exceedsOrderAmount = (price: number, quantity: number): boolean => {
   const total = Math.round(price * quantity * 100) / 100;
-  return total > LIMITS.MAX_ORDER_AMOUNT;
+  return exceedsOrderTotal(total);
 };
 
 export const createEventSchema = z.object({
@@ -249,21 +251,44 @@ export const promoCodeField = z.string().trim().toUpperCase()
 
 export const applyOrderPromoSchema = z.object({ code: promoCodeField });
 
-export const createOrderSchema = z.object({
-  promoCode: promoCodeField.optional(),
-  ticketTypeId: z.string().uuid('ID loại vé không hợp lệ!'),
-  quantity: z
-    .number()
-    .int()
+const orderQuantityMessage = `Số lượng vé trong một đơn không được vượt quá ${LIMITS.MAX_ORDER_QUANTITY}!`;
+const orderItemSchema = z.object({
+  ticketTypeId: z.string({ message: 'ID loại vé không hợp lệ!' }).uuid('ID loại vé không hợp lệ!').toLowerCase(),
+  quantity: z.number({ message: 'Số lượng vé không hợp lệ!' })
+    .int('Số lượng vé phải là số nguyên!')
     .min(1, 'Số lượng phải lớn hơn 0!')
-    // Bảo vệ server: controller tạo N bản ghi Ticket trong RAM
-    // (Array.from({ length: quantity })), không có trần thì một request có thể
-    // làm sập tiến trình Node. Xem LIMITS.MAX_ORDER_QUANTITY.
-    .max(
-      LIMITS.MAX_ORDER_QUANTITY,
-      `Số lượng vé trong một đơn không được vượt quá ${LIMITS.MAX_ORDER_QUANTITY}!`
-    ),
+    .max(LIMITS.MAX_ORDER_QUANTITY, orderQuantityMessage),
 });
+
+const orderSelectionSchema = orderItemSchema.partial().extend({
+  items: z.array(orderItemSchema, { message: 'Danh sách loại vé không hợp lệ!' })
+    .min(1, 'Đơn phải có ít nhất một loại vé!')
+    .max(10, 'Mỗi đơn chỉ được chọn tối đa 10 loại vé!')
+    .optional(),
+}).superRefine(({ items, ticketTypeId, quantity }, ctx) => {
+  if (!items) {
+    if (ticketTypeId === undefined || quantity === undefined) {
+      ctx.addIssue({ code: 'custom', message: 'Thông tin loại vé hoặc số lượng không hợp lệ!' });
+    }
+    return;
+  }
+  if (ticketTypeId !== undefined || quantity !== undefined) {
+    ctx.addIssue({ code: 'custom', message: 'Chỉ được gửi một dạng thông tin đặt vé!' });
+  }
+  if (new Set(items.map(item => item.ticketTypeId)).size !== items.length) {
+    ctx.addIssue({ code: 'custom', message: 'Mỗi loại vé chỉ được chọn một lần trong đơn!' });
+  }
+  if (items.reduce((total, item) => total + item.quantity, 0) > LIMITS.MAX_ORDER_QUANTITY) {
+    ctx.addIssue({ code: 'custom', message: orderQuantityMessage });
+  }
+});
+
+export const createOrderSchema = orderSelectionSchema.safeExtend({ promoCode: promoCodeField.optional() });
+
+/** Chuẩn hoá dữ liệu đã qua validateBody. */
+export function normalizeOrderItems(input: z.infer<typeof orderSelectionSchema>): z.infer<typeof orderItemSchema>[] {
+  return input.items ?? [{ ticketTypeId: input.ticketTypeId!, quantity: input.quantity! }];
+}
 
 /**
  * Schema validation cho soát vé: nhận cả mã tĩnh và chuỗi QR động EH1.
@@ -340,7 +365,7 @@ const promoFields = z.object({
 });
 export const createPromoSchema = promoFields.extend({ isPublic: promoFields.shape.isPublic.default(false) });
 export const updatePromoSchema = promoFields.partial().extend({ active: z.boolean({ message: 'Trạng thái mã giảm giá không hợp lệ!' }).optional() });
-export const previewPromoSchema = createOrderSchema.omit({ promoCode: true }).extend({ code: promoCodeField });
+export const previewPromoSchema = orderSelectionSchema.safeExtend({ code: promoCodeField });
 
 export const payOrderSchema = z.object({ provider: z.enum(['VNPAY', 'MOMO'], { error: 'Cổng thanh toán không hợp lệ!' }) });
 

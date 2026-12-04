@@ -31,7 +31,7 @@ Xong ở PR #20 (giao diện thanh toán hoàn thiện ở #21).
 - [x] Mã giảm giá: phần trăm hoặc số tiền, giới hạn lượt dùng, chống dùng vượt lượt khi áp cùng lúc (C)
 - [x] Danh sách chờ khi hết vé, có vé trả về thì báo người đầu danh sách (C)
 - [x] Trang thanh toán riêng `/checkout/:orderId` kiểu Ticketbox: chọn cổng, mã giảm giá thu gọn, đồng hồ giữ vé (C)
-- [ ] Mua nhiều loại vé trong một đơn (chọn số lượng từng loại, một nút "Tiếp tục"). Đụng `createOrder`: trừ kho nhiều loại trong một transaction, Redlock nhiều khoá (C)
+- [x] Mua nhiều loại vé trong một đơn (chọn số lượng từng loại, một nút "Tiếp tục"): `createOrder` nhận `items`, Redlock nhiều khoá theo thứ tự, trừ kho toàn đơn hoặc không gì; dashboard chia doanh thu theo tỉ trọng giá (C)
 - [ ] **Anh tự làm:** đăng ký VNPay sandbox, gửi URL IPN `https://<render>/api/payments/vnpay/ipn` cho VNPay, đặt 5 biến `VNPAY_*`, `MOMO_*` trên Render
 
 ## Giai đoạn 3: Công cụ cho nhà tổ chức
@@ -39,7 +39,7 @@ Xong ở PR #20 (giao diện thanh toán hoàn thiện ở #21).
 - [x] **Bảng điều khiển bán vé** `/my-events/dashboard`: số tổng, doanh thu theo ngày (biểu đồ SVG tự vẽ, 7/30/90 ngày), loại vé bán chạy, tỉ lệ vào cổng, lọc theo sự kiện (Cl)
 - [x] **Khách tham dự** `/my-events/:id/attendees`: danh sách vé đã bán, tải CSV (chống công thức độc khi mở Excel), gửi email cho người đang giữ vé, tối đa 3 lần/24 giờ mỗi sự kiện (C server, G client, Cl review)
 - [x] **Nhân viên soát vé** theo từng sự kiện: nhà tổ chức thêm tài khoản bằng email, nhân viên chỉ quét vé và xem số người vào cổng, gỡ là mất quyền ngay; đếm số vé mỗi người đã soát (Cl)
-- [ ] Huỷ cả sự kiện: báo người mua, đánh dấu cần hoàn tiền (C)
+- [x] Huỷ cả sự kiện: báo người mua, đánh dấu cần hoàn tiền (C, #42)
 
 ## Giai đoạn 4: Khám phá và cộng đồng
 
