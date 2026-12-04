@@ -8,6 +8,8 @@ export interface OrderOffer extends Offer {
   discountAmount: string;
 }
 
+export type RefundStatus = 'NONE' | 'PENDING' | 'REFUNDED';
+
 export type OrderStatus = 'PENDING' | 'CONFIRMED' | 'CANCELLED' | 'EXPIRED';
 
 /** Vé lẻ bên trong một order (BE include tickets của order) */
@@ -26,6 +28,8 @@ export interface OrderTicket {
     event?: {
       title: string;
       startTime: string;
+      cancelledAt: string | null;
+      cancelReason: string | null;
       location: string;
       bannerUrl?: string | null;
       slug?: string;
@@ -50,6 +54,8 @@ export interface Order {
   promoCode?: string | null;
   paymentStarted?: boolean;
   status: OrderStatus;
+  refundStatus: RefundStatus;
+  refundedAt: string | null;
   expiresAt?: string | null;
   createdAt: string;
   tickets: OrderTicket[];
@@ -97,6 +103,8 @@ export interface ReceivedTicket {
       title: string;
       slug: string;
       startTime: string;
+      cancelledAt: string | null;
+      cancelReason: string | null;
       endTime: string;
       location: string;
       bannerUrl?: string | null;

@@ -96,7 +96,7 @@ const isHoldExpired = (order: Order): boolean =>
 
 /** Nhãn hiển thị: đơn PENDING quá hạn trông giống EXPIRED dù DB chưa đổi. */
 const displayStatus = (order: Order): OrderStatus =>
-  isHoldExpired(order) ? 'EXPIRED' : order.status;
+  eventOf(order)?.cancelledAt ? 'CANCELLED' : isHoldExpired(order) ? 'EXPIRED' : order.status;
 
 const formatCountdown = (ms: number): string => {
   const totalSeconds = Math.max(0, Math.ceil(ms / 1000));
@@ -178,7 +178,7 @@ const handleCancel = async () => {
 const selectedQr = ref<{ ticketId: string; qrCode: string; label: string; dynamicQrOnly: boolean } | null>(null);
 
 const openQr = (order: Order, ticket: OrderTicket) => {
-  if (!ticket.qrCode) return;
+  if (displayStatus(order) !== 'CONFIRMED' || !ticket.qrCode) return;
 
   const position = order.tickets.findIndex((item) => item.id === ticket.id) + 1;
   selectedQr.value = {
@@ -190,7 +190,7 @@ const openQr = (order: Order, ticket: OrderTicket) => {
 };
 
 const openReceivedQr = (ticket: ReceivedTicket) => {
-  if (!ticket.qrCode) return;
+  if (ticket.ticketType.event.cancelledAt || !ticket.qrCode) return;
   selectedQr.value = {
     ticketId: ticket.id,
     qrCode: ticket.qrCode,
@@ -248,7 +248,7 @@ const imageOf = (order: Order) => failedImages.value.has(order.id) ? null : reso
 const isClosed = (order: Order) => ['CANCELLED', 'EXPIRED'].includes(displayStatus(order));
 const upcomingOrders = computed(() => orderStore.orders
   // Đơn đã chuyển hết vé cho người khác không còn là "vé sắp tới" của mình.
-  .filter(order => order.status === 'CONFIRMED' && order.tickets.some(ticket => !ticket.transferred)
+  .filter(order => displayStatus(order) === 'CONFIRMED' && order.tickets.some(ticket => !ticket.transferred)
     && new Date(eventOf(order)?.startTime ?? '').getTime() > now.value)
   .sort((a, b) => new Date(eventOf(a)!.startTime).getTime() - new Date(eventOf(b)!.startTime).getTime()));
 const nextOrder = computed(() => upcomingOrders.value[0]);
@@ -325,10 +325,11 @@ const copyOrderId = async (id: string) => {
             <Badge variant="outline" class="h-auto max-w-full self-center whitespace-normal py-1 text-center leading-snug" :class="ticket.checkedInAt ? 'border-success/30 bg-success/10 text-success' : 'text-muted-foreground'">
               {{ ticket.checkedInAt ? `Đã check-in lúc ${formatDateTime(ticket.checkedInAt)}` : 'Chưa check-in' }}
             </Badge>
-            <DynamicTicketQr v-if="ticket.qrCode" :ticket-id="ticket.id" :qr-code="ticket.qrCode" :size="132" :offset-ms="orderStore.clockOffsetMs" />
+            <Badge v-if="ticket.ticketType.event.cancelledAt" variant="destructive">Sự kiện đã huỷ</Badge>
+            <DynamicTicketQr v-if="!ticket.ticketType.event.cancelledAt && ticket.qrCode" :ticket-id="ticket.id" :qr-code="ticket.qrCode" :size="132" :offset-ms="orderStore.clockOffsetMs" />
             <div class="mt-auto flex flex-wrap justify-center gap-2">
-              <Button v-if="ticket.qrCode" variant="ghost" size="sm" class="text-primary" @click="openReceivedQr(ticket)">Xem lớn</Button>
-              <Button v-if="canTransfer(ticket, ticket.ticketType.event.startTime)" variant="outline" size="sm" @click="openTransfer(ticket.id, `${ticket.ticketType.name} · ${ticket.ticketType.event.title}`)"><Send class="size-4" aria-hidden="true" />Chuyển vé</Button>
+              <Button v-if="!ticket.ticketType.event.cancelledAt && ticket.qrCode" variant="ghost" size="sm" class="text-primary" @click="openReceivedQr(ticket)">Xem lớn</Button>
+              <Button v-if="!ticket.ticketType.event.cancelledAt && canTransfer(ticket, ticket.ticketType.event.startTime)" variant="outline" size="sm" @click="openTransfer(ticket.id, `${ticket.ticketType.name} · ${ticket.ticketType.event.title}`)"><Send class="size-4" aria-hidden="true" />Chuyển vé</Button>
             </div>
           </article>
         </div>
@@ -393,13 +394,18 @@ const copyOrderId = async (id: string) => {
                 </div>
                 <div class="relative flex min-w-0 flex-col gap-4 rounded-b-sm border-t-2 border-dashed border-paper-foreground/25 bg-tone-soft p-5 sm:rounded-bl-none sm:rounded-r-sm sm:border-t-0 sm:border-l-2">
                   <span aria-hidden="true" class="absolute -left-2.5 -top-2.5 size-5 rounded-full bg-surface" />
-                  <span aria-hidden="true" class="absolute -right-2.5 -top-2.5 size-5 rounded-full bg-surface sm:-bottom-2.5 sm:-left-2.5 sm:top-auto sm:right-auto" :class="{ 'sm:hidden': order.status === 'CONFIRMED' && isQrExpanded(order.id) }" />
-                  <div class="flex flex-wrap items-center gap-2"><OrderStatusBadge :status="displayStatus(order)" /><Badge v-if="route.query.order === order.id" variant="outline">Vừa đặt</Badge></div>
+                  <span aria-hidden="true" class="absolute -right-2.5 -top-2.5 size-5 rounded-full bg-surface sm:-bottom-2.5 sm:-left-2.5 sm:top-auto sm:right-auto" :class="{ 'sm:hidden': displayStatus(order) === 'CONFIRMED' && isQrExpanded(order.id) }" />
+                  <div class="flex flex-wrap items-center gap-2"><Badge v-if="eventOf(order)?.cancelledAt" variant="destructive">Sự kiện đã huỷ</Badge><OrderStatusBadge v-else :status="displayStatus(order)" /><Badge v-if="route.query.order === order.id" variant="outline">Vừa đặt</Badge></div>
                   <div>
                     <p v-if="hasDiscount(order)" class="flex flex-wrap gap-x-2 text-xs tabular-nums"><span class="text-muted-foreground line-through">{{ formatPrice(order.subtotalAmount) }}</span><span class="text-success">Giảm {{ formatPrice(order.discountAmount) }}</span></p>
                     <p class="break-words font-mono text-2xl font-bold tabular-nums" :class="{ 'text-muted-foreground': isClosed(order) }">{{ formatPrice(order.totalAmount) }}</p>
                   </div>
-                  <div v-if="order.status === 'PENDING'" class="mt-auto space-y-2">
+                  <div v-if="eventOf(order)?.cancelledAt" class="space-y-1 text-sm">
+                    <p v-if="eventOf(order)?.cancelReason" class="line-clamp-2 break-words text-muted-foreground">{{ eventOf(order)?.cancelReason }}</p>
+                    <p v-if="order.refundStatus === 'PENDING'" class="font-medium text-warning">Đang chờ hoàn tiền</p>
+                    <p v-else-if="order.refundStatus === 'REFUNDED'" class="font-medium text-success">Đã hoàn tiền {{ formatDateTime(order.refundedAt) }}</p>
+                  </div>
+                  <div v-if="order.status === 'PENDING' && !eventOf(order)?.cancelledAt" class="mt-auto space-y-2">
                     <p v-if="isHoldExpired(order)" class="text-sm text-muted-foreground">Đã hết thời gian giữ vé</p>
                     <template v-else>
                       <p class="flex items-start gap-2 text-sm"><Timer class="mt-0.5 size-4 shrink-0 text-warning" aria-hidden="true" /><span>Giữ vé còn <span class="font-semibold tabular-nums">{{ formatCountdown(remainingMs(order)) }}</span></span></p>
@@ -407,11 +413,11 @@ const copyOrderId = async (id: string) => {
                       <Button variant="ghost" size="sm" class="min-h-10 w-full text-danger hover:text-danger" :disabled="!!actionOrderId" @click="askCancel(order)">Huỷ đơn</Button>
                     </template>
                   </div>
-                  <Button v-else-if="order.status === 'CONFIRMED'" variant="outline" class="mt-auto min-h-10 w-full" :aria-expanded="isQrExpanded(order.id)" :aria-controls="`order-tickets-${order.id}`" @click="toggleQr(order.id)"><QrCode class="size-4" aria-hidden="true" />Xem {{ order.tickets.length }} vé<ChevronDown class="size-4 transition-transform duration-200 motion-reduce:transition-none" :class="{ 'rotate-180': isQrExpanded(order.id) }" aria-hidden="true" /></Button>
+                  <Button v-else-if="displayStatus(order) === 'CONFIRMED'" variant="outline" class="mt-auto min-h-10 w-full" :aria-expanded="isQrExpanded(order.id)" :aria-controls="`order-tickets-${order.id}`" @click="toggleQr(order.id)"><QrCode class="size-4" aria-hidden="true" />Xem {{ order.tickets.length }} vé<ChevronDown class="size-4 transition-transform duration-200 motion-reduce:transition-none" :class="{ 'rotate-180': isQrExpanded(order.id) }" aria-hidden="true" /></Button>
                   <Button v-else-if="eventOf(order)?.slug" variant="ghost" as-child class="mt-auto min-h-10 w-full"><RouterLink :to="`/events/${eventOf(order)?.slug}`">Xem sự kiện</RouterLink></Button>
                 </div>
               </div>
-              <section v-if="order.status === 'CONFIRMED'" v-show="isQrExpanded(order.id)" :id="`order-tickets-${order.id}`" class="relative rounded-b-sm border-t-2 border-dashed border-paper-foreground/25 bg-muted/60 p-5 sm:p-6">
+              <section v-if="displayStatus(order) === 'CONFIRMED'" v-show="isQrExpanded(order.id)" :id="`order-tickets-${order.id}`" class="relative rounded-b-sm border-t-2 border-dashed border-paper-foreground/25 bg-muted/60 p-5 sm:p-6">
                 <span aria-hidden="true" class="absolute -left-2.5 -top-2.5 size-5 rounded-full bg-surface" />
                 <span aria-hidden="true" class="absolute -right-2.5 -top-2.5 size-5 rounded-full bg-surface" />
                 <h3 class="font-semibold">Mã QR vào cổng</h3>
