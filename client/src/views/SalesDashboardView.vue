@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { ArrowLeft, BarChart3, ScanLine, ShoppingBag, Ticket, Wallet } from '@lucide/vue';
+import { ArrowLeft, BarChart3, CalendarClock, ChevronDown, ScanLine, ShoppingBag, Ticket, Wallet } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
@@ -52,7 +52,19 @@ const calcDelta = (current: number, previous: number): number | null => {
 };
 const deltaCaption = computed(() => `so với ${data.value?.range.days ?? days.value} ngày trước`);
 const rangeRevenue = computed(() => data.value?.period.current.revenue ?? 0);
-const topTypes = computed(() => data.value?.ticketTypes.slice(0, 10) ?? []);
+// Danh sách dài chỉ hiện 5 dòng đầu, bấm "Xem tất cả" để mở rộng.
+const LIST_PREVIEW = 5;
+const showAllTypes = ref(false);
+const showAllCheckIn = ref(false);
+// Chỉ xếp hạng loại vé đã bán được; loại chưa bán không có gì để so.
+const soldTypes = computed(() => data.value?.ticketTypes.filter((t) => t.sold > 0) ?? []);
+const visibleTypes = computed(() => (showAllTypes.value ? soldTypes.value : soldTypes.value.slice(0, LIST_PREVIEW)));
+// Thanh của bảng xếp hạng vẽ theo đúng số dùng để xếp (số vé bán), so với loại bán chạy nhất.
+const maxTypeSold = computed(() => Math.max(1, ...soldTypes.value.map((t) => t.sold)));
+const visibleCheckIn = computed(() => {
+  const list = data.value?.eventsCheckIn ?? [];
+  return showAllCheckIn.value ? list : list.slice(0, LIST_PREVIEW);
+});
 const showEventTitle = computed(() => !data.value?.eventId);
 const noEvents = computed(() => store.loaded && !store.errorMessage && (data.value?.events.length ?? 0) === 0);
 
@@ -193,14 +205,16 @@ const sparkline = computed(() => {
 
               <StatTile
                 label="Tỉ lệ vào cổng"
-                :value="`${percent(summary.checkedIn, summary.ticketsSold)}%`"
+                :value="summary.startedSold > 0 ? `${percent(summary.startedCheckedIn, summary.startedSold)}%` : '—'"
                 :icon="ScanLine"
-                :caption="`${summary.checkedIn.toLocaleString('vi-VN')}/${summary.ticketsSold.toLocaleString('vi-VN')} vé đã soát`"
+                :caption="summary.startedSold > 0
+                  ? `${summary.startedCheckedIn.toLocaleString('vi-VN')}/${summary.startedSold.toLocaleString('vi-VN')} vé của sự kiện đã diễn ra`
+                  : 'Chưa có sự kiện nào diễn ra'"
               >
                 <div class="h-1.5 w-full overflow-hidden rounded-full bg-muted" aria-hidden="true">
                   <div
                     class="h-full rounded-full bg-success"
-                    :style="{ width: `${Math.min(100, percent(summary.checkedIn, summary.ticketsSold))}%` }"
+                    :style="{ width: `${Math.min(100, percent(summary.startedCheckedIn, summary.startedSold))}%` }"
                   />
                 </div>
               </StatTile>
@@ -230,49 +244,95 @@ const sparkline = computed(() => {
           <div class="grid items-start gap-6 lg:grid-cols-2">
             <Card class="gap-4 rounded-sm border border-border bg-background p-5 shadow-none ring-0 sm:p-6">
               <section aria-labelledby="types-title" class="space-y-4">
-                <h2 id="types-title" class="flex items-center gap-2 text-lg font-semibold tracking-tight"><Ticket class="size-4 text-muted-foreground" aria-hidden="true" />Loại vé bán chạy</h2>
-                <p v-if="topTypes.length === 0" class="text-sm text-muted-foreground">Chưa có loại vé nào.</p>
-                <ol v-else class="space-y-4">
-                  <li v-for="type in topTypes" :key="type.id" :data-tone="type.category" class="space-y-1.5">
-                    <div class="flex items-baseline justify-between gap-3">
-                      <div class="min-w-0">
-                        <p class="break-words font-medium">{{ type.name }}</p>
-                        <p v-if="showEventTitle" class="break-words text-xs text-muted-foreground">{{ type.eventTitle }}</p>
+                <div class="flex flex-wrap items-baseline justify-between gap-2">
+                  <h2 id="types-title" class="flex items-center gap-2 text-lg font-semibold tracking-tight"><Ticket class="size-4 text-muted-foreground" aria-hidden="true" />Loại vé bán chạy</h2>
+                  <p class="text-xs text-muted-foreground">Xếp theo số vé đã bán</p>
+                </div>
+                <p v-if="soldTypes.length === 0" class="text-sm text-muted-foreground">Chưa bán được vé nào.</p>
+                <template v-else>
+                  <ol class="space-y-4">
+                    <li v-for="(type, index) in visibleTypes" :key="type.id" :data-tone="type.category" class="flex gap-3">
+                      <span class="w-5 shrink-0 pt-0.5 text-right font-mono text-sm tabular-nums text-muted-foreground">{{ index + 1 }}</span>
+                      <div class="min-w-0 flex-1 space-y-1.5">
+                        <div class="flex items-baseline justify-between gap-3">
+                          <div class="min-w-0">
+                            <p class="break-words font-medium">{{ type.name }}</p>
+                            <p v-if="showEventTitle" class="break-words text-xs text-muted-foreground">{{ type.eventTitle }}</p>
+                          </div>
+                          <p class="shrink-0 text-right font-mono text-sm font-semibold tabular-nums">{{ type.sold.toLocaleString('vi-VN') }} vé</p>
+                        </div>
+                        <div class="h-2 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+                          <div class="h-full rounded-full bg-tone" :style="{ width: `${Math.max(2, percent(type.sold, maxTypeSold))}%` }" />
+                        </div>
+                        <p class="flex flex-wrap justify-between gap-x-3 font-mono text-xs text-muted-foreground tabular-nums">
+                          <span>{{ formatPrice(type.revenue) }}</span>
+                          <span>{{ percent(type.sold, type.total) }}% của {{ type.total.toLocaleString('vi-VN') }} vé</span>
+                        </p>
                       </div>
-                      <p class="shrink-0 text-right font-mono text-sm tabular-nums">
-                        <span class="font-semibold">{{ type.sold.toLocaleString('vi-VN') }}</span><span class="text-muted-foreground"> / {{ type.total.toLocaleString('vi-VN') }} vé</span>
-                      </p>
-                    </div>
-                    <div class="h-2 overflow-hidden rounded-full bg-muted" aria-hidden="true">
-                      <div class="h-full rounded-full bg-tone" :style="{ width: `${Math.min(100, percent(type.sold, type.total))}%` }" />
-                    </div>
-                    <p class="font-mono text-xs text-muted-foreground tabular-nums">{{ percent(type.sold, type.total) }}% đã bán · {{ formatPrice(type.revenue) }}</p>
-                  </li>
-                </ol>
+                    </li>
+                  </ol>
+                  <Button
+                    v-if="soldTypes.length > LIST_PREVIEW"
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    class="w-full"
+                    :aria-expanded="showAllTypes"
+                    @click="showAllTypes = !showAllTypes"
+                  >
+                    {{ showAllTypes ? 'Thu gọn' : `Xem tất cả ${soldTypes.length} loại vé` }}
+                    <ChevronDown class="size-4 transition-transform" :class="showAllTypes ? 'rotate-180' : ''" aria-hidden="true" />
+                  </Button>
+                </template>
               </section>
             </Card>
 
             <Card class="gap-4 rounded-sm border border-border bg-background p-5 shadow-none ring-0 sm:p-6">
               <section aria-labelledby="checkin-title" class="space-y-4">
-                <h2 id="checkin-title" class="flex items-center gap-2 text-lg font-semibold tracking-tight"><ScanLine class="size-4 text-muted-foreground" aria-hidden="true" />Tỉ lệ vào cổng theo sự kiện</h2>
-                <p v-if="data.eventsCheckIn.length === 0" class="text-sm text-muted-foreground">Chưa có sự kiện nào bán được vé.</p>
-                <ol v-else class="space-y-4">
-                  <li v-for="event in data.eventsCheckIn" :key="event.id" class="space-y-1.5">
-                    <div class="flex items-baseline justify-between gap-3">
-                      <div class="min-w-0">
-                        <router-link :to="{ name: 'CheckIn', params: { id: event.id } }" class="break-words font-medium hover:underline">{{ event.title }}</router-link>
-                        <p class="text-xs text-muted-foreground">{{ formatDateTime(event.startTime) }}</p>
+                <div class="flex flex-wrap items-baseline justify-between gap-2">
+                  <h2 id="checkin-title" class="flex items-center gap-2 text-lg font-semibold tracking-tight"><ScanLine class="size-4 text-muted-foreground" aria-hidden="true" />Tỉ lệ vào cổng</h2>
+                  <p class="text-xs text-muted-foreground">Sự kiện đã diễn ra</p>
+                </div>
+                <p v-if="data.eventsCheckIn.length === 0" class="text-sm text-muted-foreground">Chưa có sự kiện nào diễn ra.</p>
+                <template v-else>
+                  <ol class="space-y-4">
+                    <li v-for="event in visibleCheckIn" :key="event.id" class="space-y-1.5">
+                      <div class="flex items-baseline justify-between gap-3">
+                        <div class="min-w-0">
+                          <router-link :to="{ name: 'CheckIn', params: { id: event.id } }" class="break-words font-medium hover:underline">{{ event.title }}</router-link>
+                          <p class="text-xs text-muted-foreground">{{ formatDateTime(event.startTime) }}</p>
+                        </div>
+                        <p class="shrink-0 text-right font-mono text-sm font-semibold tabular-nums">{{ percent(event.checkedIn, event.sold) }}%</p>
                       </div>
-                      <p class="shrink-0 text-right font-mono text-sm tabular-nums">
-                        <span class="font-semibold">{{ percent(event.checkedIn, event.sold) }}%</span>
-                      </p>
-                    </div>
-                    <div class="h-2 overflow-hidden rounded-full bg-muted" aria-hidden="true">
-                      <div class="h-full rounded-full bg-success" :style="{ width: `${Math.min(100, percent(event.checkedIn, event.sold))}%` }" />
-                    </div>
-                    <p class="font-mono text-xs text-muted-foreground tabular-nums">{{ event.checkedIn.toLocaleString('vi-VN') }} / {{ event.sold.toLocaleString('vi-VN') }} vé đã vào cổng</p>
-                  </li>
-                </ol>
+                      <div class="h-2 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+                        <div class="h-full rounded-full bg-success" :style="{ width: `${Math.min(100, percent(event.checkedIn, event.sold))}%` }" />
+                      </div>
+                      <p class="font-mono text-xs text-muted-foreground tabular-nums">{{ event.checkedIn.toLocaleString('vi-VN') }} / {{ event.sold.toLocaleString('vi-VN') }} vé đã vào cổng</p>
+                    </li>
+                  </ol>
+                  <Button
+                    v-if="data.eventsCheckIn.length > LIST_PREVIEW"
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    class="w-full"
+                    :aria-expanded="showAllCheckIn"
+                    @click="showAllCheckIn = !showAllCheckIn"
+                  >
+                    {{ showAllCheckIn ? 'Thu gọn' : `Xem tất cả ${data.eventsCheckIn.length} sự kiện` }}
+                    <ChevronDown class="size-4 transition-transform" :class="showAllCheckIn ? 'rotate-180' : ''" aria-hidden="true" />
+                  </Button>
+                </template>
+                <!-- Sự kiện sắp diễn ra: một dòng tóm tắt thay vì hàng loạt 0% -->
+                <div v-if="data.upcomingCheckIn.count > 0" class="flex gap-3 rounded-sm border border-dashed border-border p-3 text-sm">
+                  <CalendarClock class="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                  <div class="min-w-0">
+                    <p class="font-medium">{{ data.upcomingCheckIn.count }} sự kiện sắp diễn ra · {{ data.upcomingCheckIn.sold.toLocaleString('vi-VN') }} vé đã bán</p>
+                    <p v-if="data.upcomingCheckIn.next" class="break-words text-xs text-muted-foreground">
+                      Gần nhất: {{ data.upcomingCheckIn.next.title }} · {{ formatDateTime(data.upcomingCheckIn.next.startTime) }}
+                    </p>
+                  </div>
+                </div>
               </section>
             </Card>
           </div>

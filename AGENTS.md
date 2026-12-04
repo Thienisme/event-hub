@@ -187,6 +187,7 @@ Chi tiết và cách test ở `docs/PAYMENTS.md`. Những điều không đượ
 - Ngày là ngày đặt đơn theo giờ Việt Nam, gom bằng `DATE_ADD(createdAt, INTERVAL 7 HOUR)` trong SQL (chạy được cả TiDB, không cần bảng múi giờ). Ngày không bán vẫn trả về với số 0.
 - Doanh thu theo loại vé chia đều tổng tiền đơn cho từng vé (`COUNT(*) OVER (PARTITION BY orderId)`): đúng khi mỗi đơn một loại vé. **Làm "mua nhiều loại vé một đơn" thì phải xem lại cách chia này.**
 - Trả thêm `period` (kỳ hiện tại và kỳ liền trước cùng độ dài, dùng cho % tăng giảm ở ô số) và `byCategory` (doanh thu theo danh mục, toàn thời gian); sự kiện, loại vé, dòng soát vé có `category`.
+- Tỉ lệ vào cổng chỉ tính sự kiện đã bắt đầu (hoặc đã có người vào cổng sớm): `eventsCheckIn` và `summary.startedSold`/`startedCheckedIn`; sự kiện sắp diễn ra gom trong `upcomingCheckIn`. Client chỉ xếp hạng loại vé đã bán, hiện 5 dòng đầu kèm "Xem tất cả".
 - Biểu đồ tự vẽ bằng SVG (`RevenueChart.vue`, `CategoryDonut.vue`, sparkline trong `StatTile.vue`), không thêm thư viện; một chuỗi số liệu màu `chart-1`, theo danh mục dùng tông danh mục, không dùng `brand`. Có tooltip chuột/phím mũi tên và bảng số liệu trong `<details>`.
 
 ### Giám sát lỗi (Sentry)

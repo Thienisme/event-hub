@@ -59,12 +59,18 @@ export interface SalesDashboard {
   range: { days: number; from: string; to: string };
   events: Array<{ id: string; title: string; category: EventCategory; startTime: string }>;
   /** Toàn thời gian trong phạm vi sự kiện đang chọn, chỉ đơn đã thanh toán. */
-  summary: { revenue: number; discount: number; orders: number; ticketsSold: number; capacity: number; checkedIn: number };
+  summary: {
+    revenue: number; discount: number; orders: number; ticketsSold: number; capacity: number; checkedIn: number;
+    /** Vé và lượt vào cổng của sự kiện đã bắt đầu: mẫu số cho tỉ lệ vào cổng. */
+    startedSold: number; startedCheckedIn: number;
+  };
   period: PeriodComparison;
   daily: DailySales[];
   ticketTypes: TicketTypeSales[];
   byCategory: CategorySales[];
   eventsCheckIn: EventCheckIn[];
+  /** Sự kiện đã bán vé nhưng chưa diễn ra: chỉ hiện một dòng tóm tắt. */
+  upcomingCheckIn: { count: number; sold: number; next: { id: string; title: string; startTime: string } | null };
 }
 
 export const useDashboardStore = defineStore('dashboard', () => {

@@ -126,6 +126,8 @@ export const getSalesDashboard = async (req: Request, res: Response) => {
     }).sort((a, b) => b.sold - a.sold || b.revenue - a.revenue || a.name.localeCompare(b.name, 'vi'));
 
     // Tỉ lệ vào cổng theo sự kiện, chỉ sự kiện đã bán được vé.
+    // Chỉ sự kiện đã bắt đầu (hoặc đã có người vào cổng sớm) mới có tỉ lệ có nghĩa;
+    // sự kiện sắp diễn ra gom thành một dòng tóm tắt để không hiện hàng loạt 0%.
     const byEvent = new Map<string, { sold: number; checkedIn: number }>();
     for (const t of types) {
       const agg = byEvent.get(t.eventId) ?? { sold: 0, checkedIn: 0 };
@@ -133,10 +135,21 @@ export const getSalesDashboard = async (req: Request, res: Response) => {
       agg.checkedIn += t.checkedIn;
       byEvent.set(t.eventId, agg);
     }
-    const eventsCheckIn = events
+    const nowMs = Date.now();
+    const soldEvents = events
       .filter((e) => (byEvent.get(e.id)?.sold ?? 0) > 0)
-      .slice(0, 20)
       .map((e) => ({ id: e.id, title: e.title, category: e.category, startTime: e.startTime, endTime: e.endTime, ...byEvent.get(e.id)! }));
+    const startedEvents = soldEvents.filter((e) => e.startTime.getTime() <= nowMs || e.checkedIn > 0);
+    const upcomingEvents = soldEvents.filter((e) => !(e.startTime.getTime() <= nowMs || e.checkedIn > 0));
+    const eventsCheckIn = startedEvents.slice(0, 20);
+    const upcomingCheckIn = {
+      count: upcomingEvents.length,
+      sold: upcomingEvents.reduce((sum, e) => sum + e.sold, 0),
+      // Sự kiện sắp diễn ra gần nhất (events sắp theo startTime giảm dần nên lấy phần tử cuối).
+      next: upcomingEvents.length > 0
+        ? (({ id, title, startTime }) => ({ id, title, startTime }))(upcomingEvents[upcomingEvents.length - 1])
+        : null,
+    };
 
     // Doanh thu và số vé bán theo danh mục sự kiện trên toàn thời gian.
     const categoryMap = new Map<EventCategory, { revenue: number; tickets: number }>();
@@ -186,12 +199,16 @@ export const getSalesDashboard = async (req: Request, res: Response) => {
           ticketsSold: num(total?.tickets),
           capacity: types.reduce((sum, t) => sum + t.total, 0),
           checkedIn: types.reduce((sum, t) => sum + t.checkedIn, 0),
+          // Mẫu số cho tỉ lệ vào cổng: chỉ vé của sự kiện đã bắt đầu.
+          startedSold: startedEvents.reduce((sum, e) => sum + e.sold, 0),
+          startedCheckedIn: startedEvents.reduce((sum, e) => sum + e.checkedIn, 0),
         },
         period,
         daily: dailySeries,
         ticketTypes: types,
         byCategory,
         eventsCheckIn,
+        upcomingCheckIn,
       },
     });
   } catch (error) {
