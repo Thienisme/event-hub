@@ -155,8 +155,8 @@ export const useOrderStore = defineStore('order', () => {
    * - 429: quá tải vì nhiều người cùng mua
    * Tất cả lỗi đều có dạng { message } bằng tiếng Việt -> hiển thị thẳng cho user.
    */
-  async function createOrder(ticketTypeId: string, quantity: number): Promise<CreateOrderResponse> {
-    const response = await apiClient.post<CreateOrderResponse>('/orders', { ticketTypeId, quantity });
+  async function createOrder(items: Array<{ ticketTypeId: string; quantity: number }>): Promise<CreateOrderResponse> {
+    const response = await apiClient.post<CreateOrderResponse>('/orders', { items });
     return response.data;
   }
 

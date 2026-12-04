@@ -14,7 +14,7 @@ import {
 import { claimPromoUsage, releasePromoUsage, returnTicketsToStock } from '../utils/orderInventory';
 import { invalidateEventCache } from '../utils/cache';
 import { AppError, handleControllerError, logUnexpectedError } from '../utils/errors';
-import { exceedsOrderAmount } from '../utils/validation';
+import { exceedsOrderTotal, normalizeOrderItems } from '../utils/validation';
 import { applicablePromo, computeDiscount, publicOfferWhere, hasRemainingUses, publicOffer } from '../utils/promo';
 import { parsePagination } from '../utils/pagination';
 
@@ -38,26 +38,28 @@ function hideTransferredQr<T extends { tickets: { holderId: string | null; qrCod
 
 export const createOrder = async (req: Request, res: Response) => {
   const userId = req.user?.userId;
-  const { ticketTypeId, quantity, promoCode } = req.body;
+  const { promoCode } = req.body;
 
   if (!userId) {
     return res.status(401).json({ message: 'Người dùng chưa đăng nhập!' });
   }
 
-  if (!ticketTypeId || !quantity || quantity <= 0) {
-    return res.status(400).json({ message: 'Thông tin loại vé hoặc số lượng không hợp lệ!' });
-  }
-
-  const lockKey = `locks:ticketType:${ticketTypeId}`;
+  const items = [...normalizeOrderItems(req.body)].sort((a, b) => a.ticketTypeId.localeCompare(b.ticketTypeId));
+  const ticketTypeIds = items.map(item => item.ticketTypeId);
+  const totalQuantity = items.reduce((total, item) => total + item.quantity, 0);
   const ttl = 5000; // Giữ lock tối đa 5 giây
 
   let lock;
   try {
-    const queueTarget = await prisma.ticketType.findUnique({
-      where: { id: ticketTypeId },
+    const ticketTypes = await prisma.ticketType.findMany({
+      where: { id: { in: ticketTypeIds } },
       select: { eventId: true, event: { select: { queueEnabled: true, cancelledAt: true } } },
     });
-    if (!queueTarget) throw new AppError('Loại vé không tồn tại!');
+    const [queueTarget] = ticketTypes;
+    if (!queueTarget || ticketTypes.length !== items.length) throw new AppError('Loại vé không tồn tại!');
+    if (ticketTypes.some(type => type.eventId !== queueTarget.eventId)) {
+      throw new AppError('Các loại vé trong một đơn phải cùng một sự kiện!');
+    }
     if (queueTarget.event.cancelledAt) throw new AppError('Sự kiện đã bị huỷ!', 409);
     if (queueTarget.event.queueEnabled && !await hasActivePass(queueTarget.eventId, userId)) {
       return res.status(409).json({
@@ -65,7 +67,7 @@ export const createOrder = async (req: Request, res: Response) => {
       });
     }
     // 1. Acquire Distributed Lock
-    lock = await redlock.acquire([lockKey], ttl);
+    lock = await redlock.acquire(ticketTypeIds.map(id => `locks:ticketType:${id}`), ttl);
 
     // 2. Thực thi Prisma Transaction
     const result = await runWithDeadlockRetry(async (tx) => {
@@ -90,88 +92,72 @@ export const createOrder = async (req: Request, res: Response) => {
         },
       });
 
-      if (heldTickets + quantity > MAX_TICKETS_PER_USER_PER_EVENT) {
+      if (heldTickets + totalQuantity > MAX_TICKETS_PER_USER_PER_EVENT) {
         throw new AppError(
           `Mỗi tài khoản chỉ được giữ tối đa ${MAX_TICKETS_PER_USER_PER_EVENT} vé cho một sự kiện, bạn đang có ${heldTickets} vé!`
         );
       }
 
-      // CHỐT CHẶN THẬT NẰM Ở ĐÂY.
-      //
-      // Trước đây là: findUnique() -> if (availableQuantity < quantity) throw -> update(decrement).
-      // Đó là read-then-write: hai request cùng đọc thấy 1 vé rồi cùng trừ,
-      // kết quả -1. Cách viết đó chỉ an toàn NHỜ lock bên ngoài.
-      //
-      // Điều kiện "còn đủ vé" được đưa xuống thẳng câu UPDATE, nên MySQL
-      // kiểm tra và trừ trong CÙNG một câu lệnh, trên row đã bị khoá:
-      // request thứ hai bị block, và khi được chạy thì điều kiện WHERE
-      // được đánh giá lại trên dữ liệu ĐÃ COMMIT của request thứ nhất.
-      // Đây là compare-and-swap: khoá row là cơ chế, không phải mẹo.
+      // UPDATE kiểm tra và trừ tồn kho trên cùng dòng đã khoá.
+      // Giữ thứ tự ID như Redlock; một loại thất bại thì rollback toàn bộ đơn.
       const saleNow = new Date();
-      const reserved = await tx.ticketType.updateMany({
-        where: { id: ticketTypeId, availableQuantity: { gte: quantity }, AND: [
-          { OR: [{ saleStart: null }, { saleStart: { lte: saleNow } }] },
-          { OR: [{ saleEnd: null }, { saleEnd: { gt: saleNow } }] },
-        ] },
-        data: {
-          availableQuantity: {
-            decrement: quantity,
+      for (const { ticketTypeId, quantity } of items) {
+        const reserved = await tx.ticketType.updateMany({
+          where: { id: ticketTypeId, availableQuantity: { gte: quantity }, AND: [
+            { OR: [{ saleStart: null }, { saleStart: { lte: saleNow } }] },
+            { OR: [{ saleEnd: null }, { saleEnd: { gt: saleNow } }] },
+          ] },
+          data: {
+            availableQuantity: {
+              decrement: quantity,
+            },
           },
-        },
-      });
+        });
 
-      // Đọc có khoá để lấy phiên bản hiện tại, tránh snapshot REPEATABLE READ
-      // cũ nếu ban tổ chức vừa sửa thời gian bán trong lúc request chờ giữ vé.
-      if (reserved.count === 0) {
-        const [current] = await tx.$queryRaw<Array<{
-          availableQuantity: number; saleStart: Date | null; saleEnd: Date | null;
-        }>>`SELECT availableQuantity, saleStart, saleEnd FROM ticket_types WHERE id = ${ticketTypeId} FOR UPDATE`;
+        // Đọc có khoá để lấy phiên bản hiện tại, tránh snapshot REPEATABLE READ
+        // cũ nếu ban tổ chức vừa sửa thời gian bán trong lúc request chờ giữ vé.
+        if (reserved.count === 0) {
+          const [current] = await tx.$queryRaw<Array<{
+            name: string; availableQuantity: number; saleStart: Date | null; saleEnd: Date | null;
+          }>>`SELECT name, availableQuantity, saleStart, saleEnd FROM ticket_types WHERE id = ${ticketTypeId} FOR UPDATE`;
 
-        if (!current) {
-          throw new AppError('Loại vé không tồn tại!');
+          if (!current) {
+            throw new AppError('Loại vé không tồn tại!');
+          }
+
+          // Giữ thông báo cửa sổ bán của API cũ.
+          const label = req.body.items ? `Loại vé "${current.name}"` : 'Loại vé này';
+          if (current.saleStart && current.saleStart > saleNow) {
+            throw new AppError(`${label} chưa mở bán!`, 409, { saleStart: current.saleStart });
+          }
+          if (current.saleEnd && current.saleEnd <= saleNow) {
+            throw new AppError(`${label} đã ngừng bán!`, 409);
+          }
+
+          throw new AppError(`Rất tiếc, loại vé "${current.name}" chỉ còn lại ${current.availableQuantity} vé!`);
         }
-
-        if (current.saleStart && current.saleStart > saleNow) {
-          throw new AppError('Loại vé này chưa mở bán!', 409, { saleStart: current.saleStart });
-        }
-        if (current.saleEnd && current.saleEnd <= saleNow) throw new AppError('Loại vé này đã ngừng bán!', 409);
-
-        // AppError chứ không phải Error: câu này được viết để người dùng đọc,
-        // nên nó là loại DUY NHẤT được phép ra client nguyên văn.
-        throw new AppError(`Rất tiếc, chỉ còn lại ${current.availableQuantity} vé!`);
       }
 
-      // Đọc lại SAU khi đã khoá row để lấy giá/eventId khớp với phiên bản đã ghi
-      const ticketType = await tx.ticketType.findUnique({
-        where: { id: ticketTypeId },
-        include: { event: { select: { endTime: true } } },
+      // Đọc giá sau khi đã khoá và trừ tồn kho của mọi loại vé.
+      const reservedTypes = await tx.ticketType.findMany({
+        where: { id: { in: ticketTypeIds } },
+        select: { id: true, price: true, eventId: true, event: { select: { endTime: true } } },
       });
-
-      if (!ticketType) {
-        throw new AppError('Loại vé không tồn tại!');
-      }
-
-      // Ném lỗi ở đây là an toàn: transaction rollback nên số vé vừa trừ được trả lại.
-      if (ticketType.event.endTime <= new Date()) {
+      const endCheckTime = new Date();
+      if (reservedTypes.some(type => type.event.endTime <= endCheckTime)) {
         throw new AppError('Sự kiện đã kết thúc, không thể đặt vé!');
       }
 
-      // Decimal.mul: giữ phép tính trong kiểu Decimal thay vì đổi sang double.
-      // Giá vé có 2 chữ số thập phân; nhân bằng số thực có thể lệch ở biên và
-      // ghi vào DECIMAL(12,2) một giá trị đã bị làm tròn ngầm.
-      const subtotalAmount = ticketType.price.mul(quantity);
-
-      // Ràng buộc invariant của cột `orders.totalAmount` (DECIMAL(12,2)).
-      //
-      // Việc kiểm tra `price * totalQuantity` ở tầng tạo/sửa sự kiện chỉ bảo vệ
-      // lúc đó; giá vé có thể được sửa sau, nên đường đặt vé phải tự kiểm lại.
-      // Thiếu bước này thì lỗi chỉ lộ ra ở tầng Prisma (P2020) với thông báo
-      // khó hiểu, thay vì nói rõ ngay cho người mua biết đơn vượt giới hạn.
-      if (exceedsOrderAmount(ticketType.price.toNumber(), quantity)) {
+      const quantities = new Map(items.map(item => [item.ticketTypeId, item.quantity]));
+      const subtotalAmount = reservedTypes.reduce(
+        (sum, type) => sum.plus(type.price.mul(quantities.get(type.id.toLowerCase())!)),
+        new Prisma.Decimal(0),
+      );
+      if (exceedsOrderTotal(subtotalAmount.toNumber())) {
         throw new AppError('Tổng tiền của đơn hàng vượt quá giới hạn cho phép!');
       }
 
-      const promo = promoCode ? await applicablePromo(tx, ticketType.eventId, promoCode, userId) : null;
+      const promo = promoCode ? await applicablePromo(tx, queueTarget.eventId, promoCode, userId) : null;
       if (promo) await claimPromoUsage(tx, promo.id);
       const amounts = promo ? computeDiscount(subtotalAmount, promo)
         : { subtotalAmount, discountAmount: new Prisma.Decimal(0), totalAmount: subtotalAmount };
@@ -185,9 +171,9 @@ export const createOrder = async (req: Request, res: Response) => {
           // job nền (jobs/expireOrders.job.ts) sẽ chuyển EXPIRED và trả vé về kho.
           expiresAt: buildExpiresAt(),
           tickets: {
-            create: Array.from({ length: quantity }).map(() => ({
-              ticketTypeId,
-            })),
+            create: items.flatMap(({ ticketTypeId, quantity }) =>
+              Array.from({ length: quantity }, () => ({ ticketTypeId }))
+            ),
           },
         },
         include: {
@@ -195,10 +181,10 @@ export const createOrder = async (req: Request, res: Response) => {
         },
       });
 
-      return { order, eventId: ticketType.eventId };
+      return { order, eventId: queueTarget.eventId };
     });
 
-    void prisma.waitlistEntry.deleteMany({ where: { ticketTypeId, userId } })
+    void prisma.waitlistEntry.deleteMany({ where: { ticketTypeId: { in: ticketTypeIds }, userId } })
       .catch(() => console.error('[waitlist] Không thể xoá người đã đặt vé'));
 
     // 3. Nhả lock NGAY khi transaction đã commit.

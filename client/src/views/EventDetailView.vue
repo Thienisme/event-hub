@@ -69,7 +69,7 @@ function enterQueue() {
 
 const loadError = ref('');
 const errorMessage = ref('');
-const submittingId = ref<string | null>(null);
+const submitting = ref(false);
 
 const isDeleting = ref(false);
 const deleteDialogOpen = ref(false);
@@ -150,10 +150,24 @@ const ticketStatus = (ticket: TicketType): { label: string; low: boolean } => {
 
 /** Số lượng vé user chọn cho từng loại vé, key = ticketTypeId */
 const quantities = ref<Record<string, number>>({});
-const ticketSubtotal = (ticket: TicketType) => {
-  const quantity = Number(quantities.value[ticket.id]);
-  return Number.isInteger(quantity) && quantity > 0 ? formatPrice(Number(ticket.price) * quantity) : '—';
-};
+watch(saleableTickets, (tickets, previousTickets) => {
+  // Loại vừa ngừng bán không thể chỉnh số lượng nữa.
+  for (const ticket of previousTickets) {
+    if (quantities.value[ticket.id] > 0 && !tickets.some(current => current.id === ticket.id)) {
+      quantities.value[ticket.id] = 0;
+    }
+  }
+});
+
+const selectedTickets = computed(() => (event.value?.ticketTypes ?? [])
+  .map(ticket => ({ ticket, quantity: Number(quantities.value[ticket.id] ?? 0) }))
+  .filter(({ quantity }) => quantity > 0));
+const totalQuantity = computed(() => selectedTickets.value.reduce((total, { quantity }) => total + quantity, 0));
+const totalPrice = computed(() => selectedTickets.value.reduce((total, { ticket, quantity }) =>
+  total + Number(ticket.price) * quantity, 0));
+
+const quantityDisabled = (ticket: TicketType) =>
+  submitting.value || isEnded.value || isCancelled.value || !!saleLabel(ticket) || ticket.availableQuantity <= 0;
 
 /**
  * Danh sách chờ: loại vé hết vé nhưng sự kiện chưa kết thúc và còn trong
@@ -168,8 +182,7 @@ const isWaitingTicket = (ticket: TicketType): boolean =>
 const waitlistBusyId = ref<string | null>(null);
 
 const isPinnedTicket = (ticket: TicketType): boolean =>
-  Number(quantities.value[ticket.id]) > 1
-  || submittingId.value === ticket.id
+  Number(quantities.value[ticket.id]) > 0
   || waitlistBusyId.value === ticket.id;
 
 // Sắp loại vé: còn bán trước, hết vé xuống cuối; cùng nhóm thì giá tăng dần.
@@ -255,9 +268,9 @@ const loadEvent = async (id: string) => {
       if (!controller.signal.aborted) offers.value = data;
     }).catch(() => {});
 
-    // Mặc định mỗi loại vé chọn 1
+    // Mặc định mỗi loại vé chọn 0
     quantities.value = Object.fromEntries(
-      (loaded.ticketTypes ?? []).map((ticket) => [ticket.id, 1])
+      (loaded.ticketTypes ?? []).map((ticket) => [ticket.id, 0])
     );
 
     // Trạng thái danh sách chờ là của từng user: tải nền, lỗi không chặn trang.
@@ -298,29 +311,17 @@ onUnmounted(() => {
   ticketObserver?.disconnect();
 });
 
-/**
- * Ô số lượng là type="number" nên khi user xoá trắng, v-model.number trả về ''.
- * Không chuẩn hoá lại thì bấm "Đặt vé" sẽ ăn thông báo lỗi khó hiểu.
- * Blur ra ngoài -> kéo về khoảng hợp lệ [1, availableQuantity].
- */
+// Chuẩn hoá ô nhập khi rời ô hoặc bấm nút tăng/giảm.
 const normalizeQuantity = (ticket: TicketType) => {
-  // Hết vé: không có khoảng hợp lệ nào, đặt về 0 cho khỏi gợi ý người dùng
-  // rằng còn vé (ô nhập đã bị disable nhưng vẫn cần giá trị nhất quán).
-  if (ticket.availableQuantity <= 0) {
-    quantities.value[ticket.id] = 0;
-    return;
-  }
-
   const parsed = Math.floor(Number(quantities.value[ticket.id]));
-
-  quantities.value[ticket.id] =
-    !Number.isFinite(parsed) || parsed < 1 ? 1 : Math.min(parsed, ticket.availableQuantity);
+  quantities.value[ticket.id] = Number.isFinite(parsed)
+    ? Math.max(0, Math.min(parsed, ticket.availableQuantity))
+    : 0;
 };
 
-const handleBook = async (ticket: TicketType) => {
-  if (submittingId.value) return;
+const handleBook = async () => {
+  if (submitting.value || !event.value || isCancelled.value || isEnded.value || !totalQuantity.value) return;
   errorMessage.value = '';
-  if (!event.value || isCancelled.value || saleLabel(ticket) || isEnded.value) return;
 
   // POST /orders yêu cầu Bearer token -> chưa đăng nhập thì đẩy sang login
   // kèm `redirect` để sau khi đăng nhập quay lại đúng sự kiện này.
@@ -329,22 +330,31 @@ const handleBook = async (ticket: TicketType) => {
     return;
   }
 
-  const quantity = quantities.value[ticket.id] ?? 1;
-
-  if (!Number.isInteger(quantity) || quantity < 1) {
-    errorMessage.value = 'Số lượng vé phải là số nguyên lớn hơn 0!';
+  if (selectedTickets.value.length > 10 || totalQuantity.value > 100) {
+    errorMessage.value = 'Mỗi đơn chỉ được chọn tối đa 10 loại vé và 100 vé.';
     return;
   }
 
-  if (quantity > ticket.availableQuantity) {
-    errorMessage.value = `Chỉ còn ${ticket.availableQuantity} vé cho loại "${ticket.name}"!`;
-    return;
+  for (const { ticket, quantity } of selectedTickets.value) {
+    if (!Number.isInteger(quantity)) {
+      errorMessage.value = `Số lượng vé cho loại "${ticket.name}" phải là số nguyên!`;
+      return;
+    }
+    if (quantity > ticket.availableQuantity) {
+      errorMessage.value = `Chỉ còn ${ticket.availableQuantity} vé cho loại "${ticket.name}"!`;
+      return;
+    }
+    if (saleLabel(ticket)) {
+      errorMessage.value = `Loại vé "${ticket.name}" hiện không mở bán.`;
+      return;
+    }
   }
 
-  submittingId.value = ticket.id;
+  const items = selectedTickets.value.map(({ ticket, quantity }) => ({ ticketTypeId: ticket.id, quantity }));
+  submitting.value = true;
 
   try {
-    const { order } = await orderStore.createOrder(ticket.id, quantity);
+    const { order } = await orderStore.createOrder(items);
     toast.success('Đã giữ chỗ. Hãy thanh toán trước khi đơn hết hạn.');
     router.push({ name: 'Checkout', params: { orderId: order.id } });
   } catch (error: any) {
@@ -364,12 +374,11 @@ const handleBook = async (ticket: TicketType) => {
       return;
     }
 
-    // 400 (hết vé, số lượng sai) và 429 (quá tải do Redlock)
-    // đều đã có message tiếng Việt sẵn từ BE -> hiển thị thẳng.
+    // Hiển thị thông báo tiếng Việt từ API, kể cả lỗi tồn kho và xung đột.
     errorMessage.value =
       error.response?.data?.message || 'Đặt vé thất bại, vui lòng thử lại!';
   } finally {
-    submittingId.value = null;
+    submitting.value = false;
   }
 };
 
@@ -514,7 +523,6 @@ const handleDelete = async () => {
             </CardContent>
             <CardContent v-else class="space-y-4 p-5 sm:p-6">
               <p v-if="event.queueEnabled && queueActive" role="status" class="rounded-md bg-success/10 px-3 py-2 text-sm font-medium tabular-nums text-success">Đến lượt bạn! Còn {{ queueRemaining }} để đặt vé</p>
-              <AppAlert :message="errorMessage" type="error" />
               <p v-if="isEnded" class="rounded-lg bg-muted p-3 text-sm text-muted-foreground">Sự kiện đã kết thúc và không còn nhận đặt vé.</p>
               <p v-if="!event.ticketTypes?.length" class="rounded-lg border border-dashed p-5 text-center text-sm text-muted-foreground">Sự kiện này chưa mở bán loại vé nào.</p>
               <p v-if="offers.length" class="rounded-md bg-brand-soft px-3 py-2 text-sm text-brand"><TicketPercent class="mr-1 inline size-4" aria-hidden="true" /><strong>Có ưu đãi</strong> · {{ bestOfferText(offers) }}<span class="text-muted-foreground"> · áp dụng ở bước thanh toán</span></p>
@@ -526,7 +534,7 @@ const handleDelete = async () => {
                     class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border py-3 first:pt-0 last:border-b-0 last:pb-0"
                     :class="{ 'opacity-60': ticket.availableQuantity <= 0 && !canJoinWaitlist(ticket) }"
                   >
-                    <div class="min-w-28 flex-1">
+                    <div class="min-w-0 flex-1 basis-28">
                       <h3 class="break-words text-sm font-semibold leading-snug">{{ ticket.name }}</h3>
                       <div class="mt-0.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                         <span class="font-mono text-sm font-semibold tabular-nums text-brand">{{ Number(ticket.price) === 0 ? 'Miễn phí' : formatPrice(ticket.price) }}</span>
@@ -534,24 +542,18 @@ const handleDelete = async () => {
                       </div>
                       <p v-if="ticket.saleStart && new Date(ticket.saleStart).getTime() > now" class="mt-0.5 text-xs text-muted-foreground" aria-live="polite">{{ saleLabel(ticket) }}</p>
                     </div>
-                    <div class="flex w-full shrink-0 items-center gap-1.5 sm:w-auto" :aria-busy="submittingId === ticket.id">
+                    <div class="flex max-w-full shrink-0 items-center">
                       <!-- Hết vé thì bộ chọn số lượng vô nghĩa: nhường chỗ cho nút danh sách chờ -->
                       <div v-if="!canJoinWaitlist(ticket)" class="inline-flex h-9 shrink-0 items-center rounded-md border border-border bg-background">
-                        <Button variant="ghost" size="icon" class="h-full w-8 rounded-none rounded-l-md sm:w-7" :aria-label="`Giảm số lượng vé ${ticket.name}`" :disabled="!!submittingId || isEnded || !!saleLabel(ticket) || ticket.availableQuantity <= 0 || quantities[ticket.id] <= 1" @click="quantities[ticket.id] = Number(quantities[ticket.id]) - 1; normalizeQuantity(ticket)"><Minus class="size-3.5" /></Button>
-                        <input v-model.number="quantities[ticket.id]" type="number" min="1" :max="ticket.availableQuantity" :disabled="!!submittingId || isEnded || !!saleLabel(ticket) || ticket.availableQuantity <= 0" :aria-label="`Số lượng vé ${ticket.name}`" class="h-full w-10 min-w-0 appearance-none bg-transparent text-center font-mono text-sm tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed sm:w-8 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" @blur="normalizeQuantity(ticket)" />
-                        <Button variant="ghost" size="icon" class="h-full w-8 rounded-none rounded-r-md sm:w-7" :aria-label="`Tăng số lượng vé ${ticket.name}`" :disabled="!!submittingId || isEnded || !!saleLabel(ticket) || ticket.availableQuantity <= 0 || quantities[ticket.id] >= ticket.availableQuantity" @click="quantities[ticket.id] = Number(quantities[ticket.id]) + 1; normalizeQuantity(ticket)"><Plus class="size-3.5" /></Button>
+                        <Button variant="ghost" size="icon" class="h-full w-8 rounded-none rounded-l-md sm:w-7" :aria-label="`Giảm số lượng vé ${ticket.name}`" :disabled="quantityDisabled(ticket) || Number(quantities[ticket.id]) <= 0" @click="quantities[ticket.id] = Number(quantities[ticket.id]) - 1; normalizeQuantity(ticket)"><Minus class="size-3.5" /></Button>
+                        <input v-model.number="quantities[ticket.id]" type="number" min="0" :max="ticket.availableQuantity" :disabled="quantityDisabled(ticket)" :aria-label="`Số lượng vé ${ticket.name}`" class="h-full w-10 min-w-0 appearance-none bg-transparent text-center font-mono text-sm tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed sm:w-8 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" @blur="normalizeQuantity(ticket)" />
+                        <Button variant="ghost" size="icon" class="h-full w-8 rounded-none rounded-r-md sm:w-7" :aria-label="`Tăng số lượng vé ${ticket.name}`" :disabled="quantityDisabled(ticket) || quantities[ticket.id] >= ticket.availableQuantity" @click="quantities[ticket.id] = Number(quantities[ticket.id]) + 1; normalizeQuantity(ticket)"><Plus class="size-3.5" /></Button>
                       </div>
                       <Button v-if="canJoinWaitlist(ticket)" variant="outline" class="h-9 flex-1 rounded-md sm:flex-none" :disabled="waitlistBusyId === ticket.id" @click="handleWaitlist(ticket)">
                         <Bell />
                         <span v-if="waitlistBusyId === ticket.id">Đang xử lý...</span><span v-else-if="isWaitingTicket(ticket)">Đang chờ vé · Huỷ</span><span v-else>Báo tôi khi có vé</span>
                       </Button>
-                      <Button v-else class="h-9 flex-1 rounded-md px-3 sm:flex-none" :class="isEnded || !!saleLabel(ticket) || ticket.availableQuantity <= 0 ? '' : 'bg-brand text-brand-foreground hover:bg-brand/90'" :disabled="!!submittingId || isEnded || !!saleLabel(ticket) || ticket.availableQuantity <= 0" @click="handleBook(ticket)">
-                        <span v-if="isEnded">Đã kết thúc</span><span v-else-if="saleLabel(ticket)">{{ ticket.saleStart && new Date(ticket.saleStart).getTime() > now ? 'Chưa mở bán' : 'Đã ngừng bán' }}</span><span v-else-if="submittingId === ticket.id">Đang xử lý...</span><span v-else-if="ticket.availableQuantity <= 0">Hết vé</span><span v-else>Đặt vé</span>
-                      </Button>
                     </div>
-                    <p v-if="!canJoinWaitlist(ticket) && Number.isInteger(Number(quantities[ticket.id])) && Number(quantities[ticket.id]) > 1" class="w-full text-xs text-muted-foreground" aria-live="polite" aria-atomic="true">
-                      Thành tiền: <span class="font-mono font-semibold tabular-nums text-foreground">{{ ticketSubtotal(ticket) }}</span>
-                    </p>
                   </div>
                 </div>
                 <Button
@@ -564,6 +566,17 @@ const handleDelete = async () => {
                   <span>{{ showAllTickets ? 'Thu gọn' : `Xem thêm ${hiddenTicketCount} loại vé` }}</span>
                   <ChevronDownIcon class="size-4 motion-safe:transition-transform motion-safe:duration-200" :class="{ 'rotate-180': showAllTickets }" aria-hidden="true" />
                 </Button>
+                <div class="mt-4 space-y-3 border-t border-border pt-4">
+                  <AppAlert :message="errorMessage" type="error" />
+                  <div class="flex flex-wrap items-center justify-between gap-3" :aria-busy="submitting">
+                    <p class="min-w-0 break-words font-mono text-sm font-semibold tabular-nums" aria-live="polite" aria-atomic="true">
+                      {{ totalQuantity }} vé · <span class="text-brand">{{ formatPrice(totalPrice) }}</span>
+                    </p>
+                    <Button class="bg-brand text-brand-foreground hover:bg-brand/90" :disabled="!totalQuantity || submitting || isEnded || isCancelled" @click="handleBook">
+                      {{ submitting ? 'Đang xử lý...' : 'Tiếp tục' }}
+                    </Button>
+                  </div>
+                </div>
               </div>
             </CardContent>
           </Card>

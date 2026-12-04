@@ -37,11 +37,8 @@ test('vào phòng chờ, nhận lượt mua và đặt một vé tới trang tha
     await page.getByRole('button', { name: 'Vào phòng chờ', exact: true }).click();
     await expect(page).toHaveURL(/\/events\/[^/?]+\?queuePass=1$/);
     await expect(page.getByRole('status').filter({ hasText: 'Đến lượt bạn!' })).toBeVisible();
-    const quantity = page.getByRole('spinbutton', { name: `Số lượng vé ${ticket.name}`, exact: true });
-    await quantity.fill('1');
-    const ticketCard = page.locator('div').filter({ has: page.getByRole('heading', { name: ticket.name, exact: true }) })
-      .filter({ has: quantity }).filter({ has: page.getByRole('button', { name: 'Đặt vé', exact: true }) }).last();
-    await ticketCard.getByRole('button', { name: 'Đặt vé', exact: true }).click();
+    await page.getByRole('button', { name: `Tăng số lượng vé ${ticket.name}`, exact: true }).click();
+    await page.getByRole('button', { name: 'Tiếp tục', exact: true }).click();
     await expect(page).toHaveURL(/\/checkout\/[^/?]+$/);
     orderId = new URL(page.url()).pathname.split('/').pop();
   } finally {
