@@ -51,6 +51,7 @@
     "test:attendees": "node test-attendees.cjs",
     "test:cancel-event": "node test-cancel-event.cjs",
     "test:dashboard": "node test-dashboard.cjs",
+    "test:rate-limit-redis": "node test-rate-limit-redis.cjs",
     "test:all": "node run-all-tests.cjs",
     "seed": "ts-node prisma/seed.ts",
     "seed:demo": "ts-node prisma/seed-demo.ts",

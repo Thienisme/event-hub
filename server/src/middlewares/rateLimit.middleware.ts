@@ -1,4 +1,13 @@
-import rateLimit from 'express-rate-limit';
+import rateLimit, { type Options } from 'express-rate-limit';
+import { RedisRateLimitStore } from '../utils/rateLimitStore';
+
+const createLimiter = (name: string, options: Partial<Options>) =>
+  rateLimit({
+    ...options,
+    store: process.env.RATE_LIMIT_STORE === 'memory'
+      ? undefined
+      : new RedisRateLimitStore(name),
+  });
 
 /**
  * Trần request/phút của `apiRateLimiter`, đọc từ `API_RATE_LIMIT_MAX`.
@@ -17,7 +26,7 @@ const parseApiRateLimitMax = (): number => {
  * Rate limiter chung cho toàn bộ API.
  * Ngăn chặn abuse và DDoS nhẹ.
  */
-export const apiRateLimiter = rateLimit({
+export const apiRateLimiter = createLimiter('api', {
   windowMs: 60 * 1000, // 1 phút
   max: parseApiRateLimitMax(), // mặc định 100 request/phút
   message: { message: 'Quá nhiều yêu cầu. Vui lòng giảm tốc độ gửi request.' },
@@ -32,7 +41,7 @@ export const apiRateLimiter = rateLimit({
  * nhạy cảm: đổi vai trò, khoá tài khoản. Nếu bị lạm dụng thì hậu quả nặng hơn
  * nhiều so với việc đọc danh sách sự kiện.
  */
-export const adminRateLimiter = rateLimit({
+export const adminRateLimiter = createLimiter('admin', {
   windowMs: 60 * 1000, // 1 phút
   max: 30, // tối đa 30 request/phút
   message: { message: 'Quá nhiều thao tác quản trị. Vui lòng giảm tốc độ.' },
@@ -47,7 +56,7 @@ export const adminRateLimiter = rateLimit({
  * chốt chặn chính để một tài khoản không lấp đầy ổ đĩa: tối đa 20 ảnh / 10 phút,
  * tức khoảng 100MB trong trường hợp xấu nhất.
  */
-export const uploadRateLimiter = rateLimit({
+export const uploadRateLimiter = createLimiter('upload', {
   windowMs: 10 * 60 * 1000, // 10 phút
   max: 20,
   keyGenerator: (req) => req.user?.userId ?? req.ip ?? 'unknown',
@@ -74,7 +83,7 @@ export const uploadRateLimiter = rateLimit({
  * `req.ip` chỉ là fallback cho trường hợp không xác thực (không xảy ra với
  * route hiện tại, nhưng để limiter không bao giờ ném lỗi).
  */
-export const orderRateLimiter = rateLimit({
+export const orderRateLimiter = createLimiter('order', {
   windowMs: 5 * 60 * 1000, // 5 phút
   max: 15, // tối đa 15 lần đặt vé trong 5 phút
   keyGenerator: (req) => req.user?.userId ?? req.ip ?? 'unknown',
@@ -91,7 +100,7 @@ export const orderRateLimiter = rateLimit({
  * mới được đếm — người dùng đăng nhập thành công không bị trừ hạn,
  * nên một người gõ sai 4 lần rồi nhập đúng vẫn dùng bình thường.
  */
-export const authRateLimiter = rateLimit({
+export const authRateLimiter = createLimiter('auth', {
   windowMs: 60 * 1000, // 1 phút
   max: 5, // tối đa 5 lần thất bại trong 1 phút
   skipSuccessfulRequests: true, // chỉ đếm request THẤT BẠI ("sai 5 lần")
@@ -110,7 +119,7 @@ export const authRateLimiter = rateLimit({
  * (bcrypt + ghi DB + có thể gửi email xác thực), nên phải giới hạn **tổng số lần**
  * regardless of success/failure.
  */
-export const registerRateLimiter = rateLimit({
+export const registerRateLimiter = createLimiter('register', {
   windowMs: 60 * 1000, // 1 phút
   max: 10, // tối đa 10 lần đăng ký (thành công hay thất bại) trong 1 phút
   message: {
@@ -124,7 +133,7 @@ export const registerRateLimiter = rateLimit({
  * Rate limiter cho đổi mật khẩu. Chạy SAU `authenticate` nên khoá theo tài khoản:
  * người cầm token bị lộ không dò được mật khẩu cũ. Chỉ đếm lần thất bại.
  */
-export const passwordChangeRateLimiter = rateLimit({
+export const passwordChangeRateLimiter = createLimiter('pwchange', {
   windowMs: 60 * 1000,
   max: 5,
   skipSuccessfulRequests: true,
@@ -141,12 +150,12 @@ const emailLimitOptions = {
   legacyHeaders: false,
   message: { message: 'Quá nhiều yêu cầu. Vui lòng thử lại sau 15 phút!' },
 };
-export const forgotIpLimiter = rateLimit(emailLimitOptions);
-export const forgotEmailLimiter = rateLimit({
+export const forgotIpLimiter = createLimiter('forgot-ip', emailLimitOptions);
+export const forgotEmailLimiter = createLimiter('forgot-email', {
   ...emailLimitOptions,
   keyGenerator: (req) => String(req.body.email).trim().toLowerCase(),
 });
-export const resendVerificationLimiter = rateLimit({
+export const resendVerificationLimiter = createLimiter('resend-verify', {
   ...emailLimitOptions,
   max: 3,
   keyGenerator: (req) => req.user!.userId,
@@ -160,7 +169,7 @@ export const resendVerificationLimiter = rateLimit({
  * Thêm nhân viên soát vé: tra tài khoản theo email nên giới hạn theo user để
  * không thành công cụ dò email nào đã đăng ký.
  */
-export const eventStaffRateLimiter = rateLimit({
+export const eventStaffRateLimiter = createLimiter('staff', {
   windowMs: 15 * 60 * 1000,
   max: 30,
   keyGenerator: (req) => req.user?.userId ?? req.ip ?? 'unknown',
@@ -169,7 +178,7 @@ export const eventStaffRateLimiter = rateLimit({
   legacyHeaders: false,
 });
 
-export const ticketTransferRateLimiter = rateLimit({
+export const ticketTransferRateLimiter = createLimiter('transfer', {
   windowMs: 15 * 60 * 1000,
   max: 10,
   keyGenerator: (req) => req.user?.userId ?? req.ip ?? 'unknown',

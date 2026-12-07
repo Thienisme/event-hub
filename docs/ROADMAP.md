@@ -64,7 +64,8 @@ Thứ tự đã chọn (17/11/2026): E2E → phòng chờ ảo → QR động.
 - [x] **Test giao diện tự động bằng Playwright, chạy trong CI** (#27, bắt buộc trong branch protection): luồng đăng nhập, lọc trang chủ, đặt vé và thanh toán giả lập, soát vé, hồ sơ; job CI riêng dựng MySQL/Redis, server phục vụ bản build client, lưu báo cáo khi fail (C, Cl review)
 - [x] Giám sát lỗi production bằng Sentry (#39): lỗi server và trình duyệt tự báo kèm stack trace, đã lọc token, mật khẩu, query string
 - [ ] Môi trường staging hoặc bản xem trước cho từng PR, thử trên web thật trước khi merge (Cl)
-- [ ] Rate limit dùng chung qua Redis và refresh token, chuẩn bị chạy nhiều instance (C)
+- [x] Rate limit dùng chung qua Redis để giữ hạn mức khi chạy nhiều instance (C)
+- [ ] Refresh token (C)
 
 ## Việc nhỏ còn treo
 
