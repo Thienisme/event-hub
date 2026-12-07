@@ -46,7 +46,7 @@ test('nhà tổ chức huỷ sự kiện và ghi nhận hoàn tiền cho khách'
   await page.goto(`/events/${event.slug ?? event.id}`);
   await expect(page.getByRole('heading', { name: 'Sự kiện đã bị huỷ' })).toBeVisible();
   await expect(page.getByText(reason, { exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Đặt vé', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Tiếp tục', exact: true })).toHaveCount(0);
   await page.setViewportSize({ width: 360, height: 800 });
   await expect(page.getByRole('button', { name: 'Chọn vé', exact: true })).toHaveCount(0);
 });

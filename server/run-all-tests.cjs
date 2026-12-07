@@ -38,6 +38,7 @@ const SUITES = [
   ['test:regressions', 'test-regressions.cjs'],
   ['test:filters', 'test-event-filters.cjs'],
   ['test:lifecycle', 'test-order-lifecycle.cjs'],
+  ['test:multi-type-order', 'test-multi-type-order.cjs'],
   ['test:checkin', 'test-checkin.cjs'],
   ['test:transfer', 'test-ticket-transfer.cjs'],
   ['test:staff', 'test-event-staff.cjs'],

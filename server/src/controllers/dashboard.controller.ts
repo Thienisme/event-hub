@@ -12,9 +12,8 @@ import { AppError, handleControllerError } from '../utils/errors';
  *
  * Quy ước số liệu:
  * - Chỉ tính đơn CONFIRMED. PENDING là vé đang giữ chỗ, chưa thu tiền.
- * - Doanh thu là `orders.totalAmount` (sau giảm giá). Doanh thu theo loại vé chia
- *   đều tổng tiền của đơn cho từng vé trong đơn; hiện mỗi đơn chỉ có một loại vé
- *   nên con số là chính xác. Khi cho mua nhiều loại vé một đơn cần xem lại.
+ * - Doanh thu là `orders.totalAmount` (sau giảm giá). Phân bổ theo tỉ trọng giá
+ *   từng vé trong đơn, hoặc chia đều khi tổng giá vé bằng 0.
  * - "Ngày" là ngày đặt đơn (`orders.createdAt`) theo giờ Việt Nam (UTC+7, không
  *   có giờ mùa hè), tính bằng DATE_ADD trong SQL nên chạy được cả MySQL lẫn TiDB
  *   mà không cần bảng múi giờ.
@@ -86,13 +85,16 @@ export const getSalesDashboard = async (req: Request, res: Response) => {
         SELECT COUNT(*) AS orders, SUM(o.totalAmount) AS revenue, SUM(q.qty) AS tickets
         FROM orders o JOIN (${perOrder}) q ON q.orderId = o.id
         WHERE o.status = 'CONFIRMED' AND o.createdAt >= ${new Date(prevStartMs)} AND o.createdAt < ${new Date(startMs)}`,
-      // Theo loại vé: số vé đã bán, đã vào cổng, doanh thu (tổng tiền đơn chia đều cho vé).
+      // Theo loại vé: số vé đã bán, đã vào cổng, doanh thu (tổng tiền đơn chia theo tỉ trọng giá vé).
       prisma.$queryRaw<Array<{ ticketTypeId: string; sold: bigint; checkedIn: unknown; revenue: unknown }>>`
         SELECT x.ticketTypeId AS ticketTypeId, COUNT(*) AS sold, SUM(x.checked) AS checkedIn, SUM(x.share) AS revenue
         FROM (
           SELECT t.ticketTypeId,
                  CASE WHEN t.checkedInAt IS NULL THEN 0 ELSE 1 END AS checked,
-                 o.totalAmount / COUNT(*) OVER (PARTITION BY t.orderId) AS share
+                 COALESCE(
+                   o.totalAmount * tt.price / NULLIF(SUM(tt.price) OVER (PARTITION BY t.orderId), 0),
+                   o.totalAmount / COUNT(*) OVER (PARTITION BY t.orderId)
+                 ) AS share
           FROM tickets t
           JOIN ticket_types tt ON tt.id = t.ticketTypeId
           JOIN events e ON e.id = tt.eventId

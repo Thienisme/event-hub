@@ -3,7 +3,7 @@ import { Prisma } from '@prisma/client';
 import prisma from '../utils/prisma';
 import { AppError, handleControllerError } from '../utils/errors';
 import { applicablePromo, computeDiscount, publicOfferWhere, hasRemainingUses, publicOffer } from '../utils/promo';
-import { exceedsOrderAmount } from '../utils/validation';
+import { exceedsOrderTotal, normalizeOrderItems } from '../utils/validation';
 
 async function requireOwner(tx: Prisma.TransactionClient, eventId: string, req: Request, writing = false) {
   const [locked] = writing ? await tx.$queryRaw<Array<{ cancelledAt: Date | null }>>`
@@ -95,13 +95,27 @@ export const deletePromoCode = async (req: Request, res: Response) => {
 export const previewPromoCode = async (req: Request, res: Response) => {
   try {
     const data = await prisma.$transaction(async tx => {
-      const { code, ticketTypeId, quantity } = req.body;
-      const ticket = await tx.ticketType.findUnique({ where: { id: ticketTypeId } });
-      if (!ticket) throw new AppError('Loại vé không tồn tại!');
-      if (exceedsOrderAmount(ticket.price.toNumber(), quantity)) throw new AppError('Tổng tiền của đơn hàng vượt quá giới hạn cho phép!');
-      const promo = await applicablePromo(tx, ticket.eventId, code, req.user!.userId);
+      const items = normalizeOrderItems(req.body);
+      const quantities = new Map(items.map(item => [item.ticketTypeId, item.quantity]));
+      const ticketTypes = await tx.ticketType.findMany({
+        where: { id: { in: items.map(item => item.ticketTypeId) } },
+        select: { id: true, eventId: true, price: true },
+      });
+      const [firstType] = ticketTypes;
+      if (!firstType || ticketTypes.length !== items.length) throw new AppError('Loại vé không tồn tại!');
+      if (ticketTypes.some(type => type.eventId !== firstType.eventId)) {
+        throw new AppError('Các loại vé trong một đơn phải cùng một sự kiện!');
+      }
+      const subtotalAmount = ticketTypes.reduce(
+        (sum, type) => sum.plus(type.price.mul(quantities.get(type.id.toLowerCase())!)),
+        new Prisma.Decimal(0),
+      );
+      if (exceedsOrderTotal(subtotalAmount.toNumber())) {
+        throw new AppError('Tổng tiền của đơn hàng vượt quá giới hạn cho phép!');
+      }
+      const promo = await applicablePromo(tx, firstType.eventId, req.body.code, req.user!.userId);
       return { code: promo.code, discountType: promo.discountType, discountValue: promo.discountValue,
-        ...computeDiscount(ticket.price.mul(quantity), promo) };
+        ...computeDiscount(subtotalAmount, promo) };
     });
     return res.json({ message: 'Áp dụng mã giảm giá thành công!', data });
   } catch (error) { return handleControllerError(res, 'previewPromoCode', error); }

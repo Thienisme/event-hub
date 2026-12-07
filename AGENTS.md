@@ -97,6 +97,8 @@ Luồng request: `routes/` gắn middleware theo thứ tự `authenticate` → `
 
 `availableQuantity` là số vé còn lại; số đã "bán" là `totalQuantity - availableQuantity`, gồm cả vé đang giữ chỗ.
 
+- Một đơn nhận `items` gồm 1–10 loại vé khác nhau của cùng sự kiện, tối đa 100 vé. Dạng cũ `ticketTypeId` / `quantity` được chuẩn hoá thành một item.
+- Lấy Redlock cho mọi loại vé theo ID tăng dần và trừ kho theo cùng thứ tự trong một transaction. Một loại vé thất bại thì rollback toàn đơn.
 - **Chốt chặn chống bán quá số vé là `updateMany` có điều kiện `availableQuantity >= quantity`** trong `createOrder`, cùng `CHECK` ở database. Redlock chỉ là lớp bên ngoài. Không đổi thành kiểu đọc rồi mới ghi.
 - Vòng đời đơn: `createOrder` tạo `PENDING`; chỉ một trong các đường sau đổi được trạng thái nhờ `updateMany` có điều kiện: `confirmOrder` (`CONFIRMED`, sinh `qrCode`, thanh toán giả lập), `completePayment` (`CONFIRMED` khi VNPay/MoMo báo trả tiền), `cancelOrder` (`CANCELLED`) và job hết hạn (`EXPIRED`). Hai đường sau trả vé qua `returnTicketsToStock` trong cùng transaction.
 - Hạn mức theo tài khoản: câu đầu tiên của transaction trong `createOrder` phải là `SELECT ... FOR UPDATE` trên dòng user. Redlock khoá theo loại vé nên không bảo vệ được hạn mức, và đọc thường trước đó sẽ chụp snapshot cũ.
@@ -193,7 +195,7 @@ Chi tiết và cách test ở `docs/PAYMENTS.md`. Những điều không đượ
 
 - `GET /api/organizer/dashboard?eventId=&days=7|30|90` (ORGANIZER/ADMIN, chỉ sự kiện của chính mình; `eventId` không phải của mình trả 404). Chỉ tính đơn `CONFIRMED`; doanh thu là `totalAmount` sau giảm giá.
 - Ngày là ngày đặt đơn theo giờ Việt Nam, gom bằng `DATE_ADD(createdAt, INTERVAL 7 HOUR)` trong SQL (chạy được cả TiDB, không cần bảng múi giờ). Ngày không bán vẫn trả về với số 0.
-- Doanh thu theo loại vé chia đều tổng tiền đơn cho từng vé (`COUNT(*) OVER (PARTITION BY orderId)`): đúng khi mỗi đơn một loại vé. **Làm "mua nhiều loại vé một đơn" thì phải xem lại cách chia này.**
+- Doanh thu theo loại vé phân bổ tổng tiền đơn theo tỉ trọng giá từng vé. Nếu tổng giá vé bằng 0 thì chia đều cho các vé trong đơn.
 - Trả thêm `period` (kỳ hiện tại và kỳ liền trước cùng độ dài, dùng cho % tăng giảm ở ô số) và `byCategory` (doanh thu theo danh mục, toàn thời gian); sự kiện, loại vé, dòng soát vé có `category`.
 - Tỉ lệ vào cổng chỉ tính sự kiện đã bắt đầu (hoặc đã có người vào cổng sớm): `eventsCheckIn` và `summary.startedSold`/`startedCheckedIn`; sự kiện sắp diễn ra gom trong `upcomingCheckIn`. Client chỉ xếp hạng loại vé đã bán, hiện 5 dòng đầu kèm "Xem tất cả".
 - Biểu đồ tự vẽ bằng SVG (`RevenueChart.vue`, `CategoryDonut.vue`, sparkline trong `StatTile.vue`), không thêm thư viện; một chuỗi số liệu màu `chart-1`, theo danh mục dùng tông danh mục, không dùng `brand`. Có tooltip chuột/phím mũi tên và bảng số liệu trong `<details>`.
