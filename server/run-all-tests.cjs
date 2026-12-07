@@ -49,6 +49,7 @@ const SUITES = [
   ['test:profile', 'test-profile.cjs'],
   ['test:password-reset', 'test-password-reset.cjs'],
   ['test:ticket-email', 'test-ticket-email.cjs'],
+  ['test:rate-limit-redis', 'test-rate-limit-redis.cjs'],
 ];
 
 const G = '\u001b[32m';
@@ -112,7 +113,8 @@ async function main() {
   for (const [name, script] of SUITES) {
     // Bộ CORS cần đăng nhập thành công, nhưng các bộ trước cố tình đăng nhập sai
     // và `authRateLimiter` chỉ cho 5 lần thất bại/phút. `waitForQuota` chỉ thấy
-    // hạn mức chung, nên phải chờ hết cửa sổ của limiter này.
+    // hạn mức chung, nên phải chờ hết cửa sổ của limiter này. Khởi động lại
+    // server không xoá bộ đếm trong Redis.
     if (name === 'test:cors') {
       console.log(`${D}   chờ 61s cho hạn mức đăng nhập thất bại reset...${X}`);
       await new Promise((r) => setTimeout(r, 61_000));

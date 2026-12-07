@@ -75,7 +75,7 @@ BASE_URL=http://localhost:5055/api npm run test:all   # server ở cổng khác
 ```
 
 - **Test ghi vào database mà `DATABASE_URL` trỏ tới.** Biến môi trường đã đặt sẵn được ưu tiên hơn `.env`, nên hãy trỏ sang MySQL tạm. `test-admin-race.cjs` tạm hạ quyền toàn bộ admin và chỉ chạy với host cục bộ, trừ khi đặt `ALLOW_DESTRUCTIVE_TESTS=true`.
-- Rate limit nằm trong RAM server (100 request/phút, 30 request admin/phút, 5 lần đăng nhập sai/phút). Chạy lặp sẽ nhận 429 dạng JSON `{ message }`, không phải bug: chờ khoảng 1 phút hoặc khởi động lại server.
+- Rate limit nằm trong Redis dùng chung (prefix mặc định `rl:`, 100 request/phút, 30 request admin/phút, 5 lần đăng nhập sai/phút). Khởi động lại server không xoá bộ đếm Redis. Nếu nhận 429 dạng JSON `{ message }` khi test, chờ hết cửa sổ hoặc xoá khoá trên Redis cục bộ bằng `redis-cli --scan --pattern 'rl:*' | xargs -r redis-cli del`. **Không chạy lệnh này trên Redis production.** Server test tạm dùng chung Redis với dev server thì đặt `RATE_LIMIT_PREFIX` riêng (vd `rltmp:`), nếu không test bắn nhiều request sẽ chặn luôn dev server.
 - Trần 100 request/phút đọc từ `API_RATE_LIMIT_MAX` (mặc định 100). CI đặt `100000` để `run-all-tests.cjs` không phải chờ giữa các bộ; chạy test ở máy thì đặt biến này cho server tạm cũng nhanh hơn. Không đặt biến này trên production.
 - Bộ test mới cần thêm vào `SUITES` trong `run-all-tests.cjs` và `scripts` trong `package.json`.
 - `load-test*.js` chạy bằng k6. `oversell-*.cjs` tái hiện tranh chấp vé, không nằm trong `test:all`.
@@ -163,6 +163,8 @@ Chi tiết và cách test ở `docs/PAYMENTS.md`. Những điều không đượ
 ### Cache và Redis
 
 - **Hai Redis client có chủ đích:** `redisClient` cho Redlock (kiên nhẫn chờ, thử lại) và `cacheClient` (lỗi nhanh, timeout 200 ms). Cache phải dùng `cacheClient`, và lỗi Redis không được làm hỏng request đọc. `REDIS_URL` (nếu có) được ưu tiên hơn `REDIS_HOST`/`REDIS_PORT`.
+- Store rate limit dùng `cacheClient` để lỗi nhanh và dùng Lua để tăng bộ đếm, đặt TTL trong cùng thao tác. Khi lệnh Redis lỗi, limiter dùng MemoryStore riêng của instance. Lệnh kế tiếp vẫn thử Redis.
+- `RATE_LIMIT_STORE=memory` dùng RAM như trước. Mặc định là Redis. `RATE_LIMIT_PREFIX` mặc định là `rl:` và phải giống nhau giữa các instance cần dùng chung hạn mức.
 - Cache danh sách dùng version trong khoá: vô hiệu bằng `INCR`, không dùng `KEYS`. Mọi thao tác đổi số vé phải gọi `invalidateEventCache`.
 - `GET /api/events` lọc theo `category`, `location` (chứa chuỗi), `from`/`to` (ngày giờ Việt Nam, `to` gồm hết ngày), `minPrice`/`maxPrice` (có ít nhất một loại vé trong khoảng). `parseEventFilters` chuẩn hoá và **bỏ qua giá trị sai thay vì trả 400**, giống `parsePagination`. **Khoá cache phải gồm mọi bộ lọc đã chuẩn hoá**: thêm bộ lọc mới thì thêm vào `listCacheKey`, nếu không người dùng sẽ nhận kết quả của bộ lọc khác.
 - Danh mục là enum `EventCategory` (mặc định `OTHER`); thêm giá trị mới cần migration và nhãn tiếng Việt trong `client/src/utils/categories.ts`.
