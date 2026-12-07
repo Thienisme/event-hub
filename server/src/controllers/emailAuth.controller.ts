@@ -1,3 +1,5 @@
+import { runWithDeadlockRetry } from '../utils/deadlockRetry';
+import { revokeUserRefreshTokens } from '../utils/refreshTokens';
 import { Request, Response } from 'express';
 import { createHash, randomBytes } from 'crypto';
 import bcrypt from 'bcryptjs';
@@ -44,7 +46,7 @@ export const resetPassword = async (req: Request, res: Response) => {
   try {
     const tokenHash = hashToken(req.body.token);
     const password = await bcrypt.hash(req.body.newPassword, 10);
-    const userId = await prisma.$transaction(async (tx) => {
+    const userId = await runWithDeadlockRetry(async (tx) => {
       const now = new Date();
       const claimed = await tx.passwordResetToken.updateMany({
         where: { tokenHash, usedAt: null, expiresAt: { gt: now } }, data: { usedAt: now },
@@ -58,6 +60,7 @@ export const resetPassword = async (req: Request, res: Response) => {
       }
       await tx.user.update({ where: { id: token.userId }, data: { password, tokenVersion: { increment: 1 } } });
       await tx.passwordResetToken.updateMany({ where: { userId: token.userId, usedAt: null }, data: { usedAt: now } });
+      await revokeUserRefreshTokens(tx, token.userId);
       return token.userId;
     });
     await invalidateUserState(userId);

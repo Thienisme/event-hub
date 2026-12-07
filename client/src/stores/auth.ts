@@ -115,12 +115,22 @@ export const useAuthStore = defineStore('auth', () => {
     return response.data;
   }
 
-  // Đăng xuất
-  function logout() {
+  function clearSession() {
     user.value = null;
     token.value = null;
     isCheckInStaff.value = false;
     localStorage.removeItem('token');
+  }
+
+  // Đăng xuất ngay trên giao diện và thu hồi phiên ở server trong nền.
+  function logout() {
+    void apiClient.post('/auth/logout').catch(() => {});
+    clearSession();
+  }
+
+  async function logoutAllDevices() {
+    await apiClient.post('/auth/logout-all');
+    clearSession();
   }
 
   return {
@@ -139,5 +149,6 @@ export const useAuthStore = defineStore('auth', () => {
     fetchProfile,
     ensureProfile,
     logout,
+    logoutAllDevices,
   };
 });

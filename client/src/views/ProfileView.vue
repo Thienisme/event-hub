@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
+import { useRouter } from 'vue-router';
+import ConfirmDialog from '@/components/ConfirmDialog.vue';
 import { useAuthStore } from '@/stores/auth';
 import { useToastStore } from '@/stores/toast';
 import { formatDateTime } from '@/utils/format';
@@ -15,6 +17,24 @@ import { Skeleton } from '@/components/ui/skeleton';
 
 const auth = useAuthStore();
 const toast = useToastStore();
+const router = useRouter();
+const logoutAllOpen = ref(false);
+const loggingOutAll = ref(false);
+
+async function logoutAllDevices() {
+  if (loggingOutAll.value) return;
+  loggingOutAll.value = true;
+  try {
+    await auth.logoutAllDevices();
+    logoutAllOpen.value = false;
+    toast.success('Đã đăng xuất khỏi mọi thiết bị.');
+    await router.replace('/login');
+  } catch (error: any) {
+    toast.error(error.response?.data?.message || 'Không thể đăng xuất khỏi mọi thiết bị. Vui lòng thử lại.');
+  } finally {
+    loggingOutAll.value = false;
+  }
+}
 const loading = ref(true);
 const fullName = ref('');
 const savingName = ref(false);
@@ -206,6 +226,25 @@ async function savePassword() {
             </form>
           </CardContent>
         </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle as="h2">Phiên đăng nhập</CardTitle>
+            <CardDescription>Kết thúc các phiên đăng nhập của bạn trên mọi thiết bị.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Button type="button" variant="outline" @click="logoutAllOpen = true">Đăng xuất khỏi mọi thiết bị</Button>
+          </CardContent>
+        </Card>
+        <ConfirmDialog
+          :open="logoutAllOpen"
+          title="Đăng xuất khỏi mọi thiết bị?"
+          message="Bạn sẽ cần đăng nhập lại trên thiết bị này và các thiết bị khác."
+          confirm-label="Đăng xuất khỏi mọi thiết bị"
+          danger
+          :loading="loggingOutAll"
+          @cancel="logoutAllOpen = false"
+          @confirm="logoutAllDevices"
+        />
     </template>
   </div>
 </template>

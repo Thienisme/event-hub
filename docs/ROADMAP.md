@@ -65,7 +65,7 @@ Thứ tự đã chọn (17/11/2026): E2E → phòng chờ ảo → QR động.
 - [x] Giám sát lỗi production bằng Sentry (#39): lỗi server và trình duyệt tự báo kèm stack trace, đã lọc token, mật khẩu, query string
 - [ ] Môi trường staging hoặc bản xem trước cho từng PR, thử trên web thật trước khi merge (Cl)
 - [x] Rate limit dùng chung qua Redis để giữ hạn mức khi chạy nhiều instance (C)
-- [ ] Refresh token (C)
+- [x] Refresh token: access 15 phút, refresh trong cookie HttpOnly, xoay vòng và phát hiện dùng lại, client tự gia hạn, đăng xuất mọi thiết bị (C)
 
 ## Việc nhỏ còn treo
 

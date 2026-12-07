@@ -7,7 +7,7 @@ import prisma from './prisma';
  *
  * VÌ SAO CẦN MODULE NÀY:
  *
- * Role và trạng thái khoá nằm trong DB, nhưng token JWT lại sống tới 1 ngày và
+ * Role và trạng thái khoá nằm trong DB, nhưng token JWT lại có hạn mặc định 15 phút và
  * chứa bản sao role từ lúc đăng nhập. Nếu mọi middleware chỉ tin token thì:
  *   - admin khoá một tài khoản -> tài khoản đó vẫn đặt vé được cho tới hết hạn token;
  *   - admin hạ quyền một tài khoản -> tài khoản đó vẫn tạo sự kiện được.

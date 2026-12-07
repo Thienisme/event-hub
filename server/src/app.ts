@@ -29,6 +29,7 @@ import organizerRoutes from './routes/organizer.routes';
 import uploadRoutes from './routes/upload.routes';
 import { UPLOAD_DIR, STORAGE_DRIVER, ensureUploadDir, readStoredImage } from './utils/storage';
 import { startEventReminderJob } from './jobs/eventReminder.job';
+import { startRefreshTokenCleanupJob } from './jobs/refreshTokenCleanup.job';
 import { startExpireOrdersJob } from './jobs/expireOrders.job';
 import { errorMiddleware, logUnexpectedError, mapPrismaError } from './utils/errors';
 import { parseAllowedOrigins } from './utils/cors';
@@ -77,6 +78,7 @@ const allowedOrigins = parseAllowedOrigins(process.env.CORS_ORIGINS);
 
 app.use(
   cors({
+    credentials: true,
     origin(origin, callback) {
       if (!origin || allowedOrigins.includes(origin)) {
         return callback(null, true);
@@ -237,6 +239,7 @@ const server = app.listen(PORT, () => {
   // Job dọn các đơn giữ chỗ quá hạn, trả vé về kho
   startExpireOrdersJob();
   startEventReminderJob();
+  startRefreshTokenCleanupJob();
 });
 
 /**

@@ -49,6 +49,7 @@ const SUITES = [
   ['test:profile', 'test-profile.cjs'],
   ['test:password-reset', 'test-password-reset.cjs'],
   ['test:ticket-email', 'test-ticket-email.cjs'],
+  ['test:refresh-token', 'test-refresh-token.cjs'],
   ['test:rate-limit-redis', 'test-rate-limit-redis.cjs'],
 ];
 

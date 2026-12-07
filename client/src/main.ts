@@ -11,6 +11,7 @@ import {
   setSessionExpiredHandler,
   setAccountBlockedHandler,
   setPermissionChangedHandler,
+  setTokenRefreshedHandler,
 } from './api/session';
 
 const app = createApp(App);
@@ -22,7 +23,11 @@ app.use(router);
 const authStore = useAuthStore();
 const toastStore = useToastStore();
 
-// Token hết hạn -> dọn state và đưa user về trang đăng nhập, kèm đường dẫn
+setTokenRefreshedHandler((token) => {
+  authStore.token = token;
+});
+
+// Phiên không thể gia hạn -> dọn state và đưa user về trang đăng nhập, kèm đường dẫn
 // đang xem để sau khi đăng nhập lại quay về đúng chỗ.
 // Handler được đăng ký ở đây (ngoài axios) để không tạo vòng import
 // router -> stores/auth -> api/axios -> router.

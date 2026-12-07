@@ -1,17 +1,56 @@
-import axios from 'axios';
+import axios, { type InternalAxiosRequestConfig } from 'axios';
 import {
   notifySessionExpired,
   notifyAccountBlocked,
   notifyPermissionChanged,
+  notifyTokenRefreshed,
 } from './session';
 
-const apiClient = axios.create({
+const clientOptions = {
   baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api',
   headers: {
     'Content-Type': 'application/json',
   },
   timeout: 10000,
-});
+  withCredentials: true,
+};
+const apiClient = axios.create(clientOptions);
+const refreshClient = axios.create(clientOptions);
+const refreshExcludedPaths = new Set(['/auth/login', '/auth/refresh', '/auth/logout', '/auth/register']);
+
+type RetryConfig = InternalAxiosRequestConfig & { _retried?: boolean };
+let refreshRequest: Promise<string> | null = null;
+let lastRefresh: { previousToken: string; token: string } | undefined;
+
+async function requestNewToken(previousToken: string): Promise<string> {
+  let response;
+  try {
+    response = await refreshClient.post<{ token: string }>('/auth/refresh');
+  } catch (error) {
+    if (!axios.isAxiosError(error) || error.response?.status !== 409 ||
+        error.response.data?.code !== 'REFRESH_RACE') throw error;
+
+    await new Promise(resolve => setTimeout(resolve, 300));
+    if (localStorage.getItem('token') !== previousToken) throw error;
+    response = await refreshClient.post<{ token: string }>('/auth/refresh');
+  }
+
+  const { token } = response.data;
+  if (localStorage.getItem('token') !== previousToken || typeof token !== 'string' || !token) {
+    throw new Error('Không thể cập nhật phiên đăng nhập.');
+  }
+  lastRefresh = { previousToken, token };
+  localStorage.setItem('token', token);
+  notifyTokenRefreshed(token);
+  return token;
+}
+
+function refreshAccessToken(previousToken: string): Promise<string> {
+  refreshRequest ??= requestNewToken(previousToken).finally(() => {
+    refreshRequest = null;
+  });
+  return refreshRequest;
+}
 
 // Request Interceptor: Tự động đính kèm Token vào Header
 apiClient.interceptors.request.use(
@@ -70,15 +109,45 @@ const isPermissionDenied = (error: any): boolean => {
   return /không có quyền/i.test(message);
 };
 
-// Response Interceptor: Xử lý lỗi toàn cục (VD: Token hết hạn -> Logout)
+// Response Interceptor: 401/403 token -> thử gia hạn một lần trước khi đăng xuất.
 apiClient.interceptors.response.use(
   (response) => response,
-  (error) => {
+  async (error) => {
+    const config: RetryConfig | undefined = error.config;
+    const path = config?.url?.split('?')[0] ?? '';
+    const previousToken = localStorage.getItem('token');
+    let sessionError = error;
+
+    // Lỗi đăng xuất nền không được kích hoạt lại callback thông báo hết phiên.
+    if (path === '/auth/logout') throw error;
+
+    if (isSessionExpired(error) && config && !config._retried && previousToken &&
+        !refreshExcludedPaths.has(path)) {
+      config._retried = true;
+      let token: string | undefined;
+      try {
+        // Request gửi trước khi gia hạn có thể trả lỗi sau khi token mới đã về.
+        if (lastRefresh?.token === previousToken &&
+            config.headers.Authorization === `Bearer ${lastRefresh.previousToken}`) {
+          token = previousToken;
+        } else {
+          token = await refreshAccessToken(previousToken);
+        }
+      } catch (refreshError) {
+        if (isAccountBlocked(refreshError)) sessionError = refreshError;
+      }
+      if (token && localStorage.getItem('token') === token) {
+        config.headers.Authorization = `Bearer ${token}`;
+        return apiClient.request(config);
+      }
+      if (localStorage.getItem('token') !== previousToken) throw error;
+    }
+
     // Token hết hạn/hỏng -> xoá token và báo cho app điều hướng sang /login.
     // KHÔNG dùng `window.location.href` ở đây: nó reload toàn trang, mất state
     // Pinia, mất trang user định quay lại và đè lên logic redirect của từng view.
     // Xem client/src/api/session.ts để hiểu luồng đầy đủ.
-    if (isSessionExpired(error)) {
+    if (isSessionExpired(sessionError)) {
       localStorage.removeItem('token');
       notifySessionExpired();
       return Promise.reject(error);
@@ -86,9 +155,9 @@ apiClient.interceptors.response.use(
 
     // Tài khoản bị khoá -> token còn hạn cũng không dùng được nữa, coi như hết phiên
     // nhưng báo lý do riêng để user biết vì sao bị đưa về trang đăng nhập.
-    if (isAccountBlocked(error)) {
+    if (isAccountBlocked(sessionError)) {
       localStorage.removeItem('token');
-      notifyAccountBlocked(error?.response?.data?.message ?? 'Tài khoản đã bị khoá!');
+      notifyAccountBlocked(sessionError?.response?.data?.message ?? 'Tài khoản đã bị khoá!');
       return Promise.reject(error);
     }
 
