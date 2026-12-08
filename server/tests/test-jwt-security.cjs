@@ -6,17 +6,18 @@
  *      định cũ đã bị lộ trong source.
  *   B. Token giả mạo bị API TỪ CHỐI (mọi kiểu giả mạo thường gặp).
  *
- * Chạy:      node test-jwt-security.cjs
+ * Chạy:      npm run test:security
  * Yêu cầu:   server đang chạy (mặc định http://localhost:5000, override bằng BASE_URL)
  *            và .env có JWT_SECRET (phần A không cần server).
  *
  * Không dùng framework test nào (vitest/jest/supertest): dự án chưa có, và thêm
  * một framework chỉ để chạy 1 file là quá tay. Node 22 đã có sẵn fetch + spawnSync.
  */
+const SERVER_DIR = require('path').resolve(__dirname, '..'); // file test nằm trong server/tests/
 const path = require('path');
 const { spawnSync } = require('child_process');
 
-require('dotenv').config({ path: path.join(__dirname, '.env') });
+require('dotenv').config({ path: path.join(SERVER_DIR, '.env') });
 
 const jwt = require('jsonwebtoken');
 
@@ -179,7 +180,7 @@ async function invalidateUserStateCache(userId) {
 // ---------------------------------------------------------------------------
 
 const PROBE_SOURCE = `
-const { getJwtSecret } = require('./src/config/auth');
+const { getJwtSecret } = require('./src/config/auth'); // chạy bằng node -e với cwd là SERVER_DIR
 try {
   getJwtSecret();
   process.stdout.write(JSON.stringify({ threw: false }));
@@ -198,7 +199,7 @@ function probeSecret(value) {
   // Trỏ dotenv sang file KHÔNG tồn tại để .env không được nạp. Nếu bỏ bước này,
   // `import 'dotenv/config'` trong config/auth.ts sẽ nạp .env và "hồi sinh"
   // JWT_SECRET — test sẽ luôn thấy secret hợp lệ và không kiểm tra được gì.
-  env.DOTENV_CONFIG_PATH = path.join(__dirname, 'khong-ton-tai.env');
+  env.DOTENV_CONFIG_PATH = path.join(SERVER_DIR, 'khong-ton-tai.env');
 
   if (value === undefined) delete env.JWT_SECRET;
   else env.JWT_SECRET = value;
@@ -206,7 +207,7 @@ function probeSecret(value) {
   const result = spawnSync(
     process.execPath,
     ['-r', 'ts-node/register/transpile-only', '-e', PROBE_SOURCE],
-    { cwd: __dirname, env, encoding: 'utf8' }
+    { cwd: SERVER_DIR, env, encoding: 'utf8' }
   );
 
   try {

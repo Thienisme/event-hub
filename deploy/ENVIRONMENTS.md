@@ -10,7 +10,7 @@ Hướng dẫn deploy từng bước xem [`deploy/cloud/README.md`](cloud/README
 | Môi trường | Chạy ở đâu | Database | Redis | Ảnh banner | Dùng để |
 |---|---|---|---|---|---|
 | **Dev** | Máy cá nhân: `npm run dev` ở `server/` và `client/` | MySQL 8 trong Docker (`docker compose up -d`) | Redis 7 trong Docker | Thư mục `server/uploads/` | Viết code, chạy test |
-| **CI** | Máy ảo GitHub Actions, mỗi khi mở pull request | MySQL dựng tạm trong job | Redis dựng tạm | Ổ đĩa tạm | 10 bộ test + build client trước khi merge |
+| **CI** | Máy ảo GitHub Actions, mỗi khi mở pull request | MySQL dựng tạm trong job | Redis dựng tạm | Ổ đĩa tạm | 29 bộ test tích hợp, build client, E2E Playwright trước khi merge |
 | **Production (demo)** | **Render** (free, Singapore) | **TiDB Cloud Starter**, database `eventhub` | **Render Key Value** (free) | Trong database, bảng `stored_files` | Web public 24/7 |
 
 > Vì sao ảnh nằm trong database: ổ đĩa của Render free bị xoá mỗi lần deploy hoặc ngủ. Ảnh đã nén WEBP
@@ -67,14 +67,14 @@ Biến của GitHub (repo → Settings → Secrets and variables → Actions →
 ## 4. Luồng CI/CD
 
 ```
-Nhánh tính năng → mở PR → CI chạy toàn bộ test tích hợp + build client (~3,5 phút)
+Nhánh tính năng → mở PR → CI chạy test tích hợp, build client, E2E Playwright
     → CI xanh (branch protection bắt buộc) → merge vào main
     → Render thấy commit mới trên main → build Dockerfile → prisma migrate deploy → thay bản đang chạy
 UptimeRobot gọi /api/health mỗi 5 phút → Render free không ngủ, web chết thì gửi email
 GitHub Actions "Keepalive" (lịch 10 phút) → dự phòng
 ```
 
-- **Branch protection trên `main`:** phải qua PR, bắt buộc hai check `Server (typecheck + integration tests)` và `Client (build)` xanh, áp dụng cả admin, cấm force-push. Đổi tên job trong `ci.yml` thì sửa luôn tên check bắt buộc ở Settings → Branches, nếu không PR sẽ treo chờ check không tồn tại.
+- **Branch protection trên `main`:** phải qua PR, bắt buộc ba check `Server (typecheck + integration tests)`, `Client (build)` và `E2E (Playwright)` xanh, áp dụng cả admin, cấm force-push. Đổi tên job trong `ci.yml` thì sửa luôn tên check bắt buộc ở Settings → Branches, nếu không PR sẽ treo chờ check không tồn tại.
 - **Vì sao keepalive chính là UptimeRobot:** GitHub coi lịch `schedule` là việc ưu tiên thấp. Thực tế lịch 10 phút của `keepalive.yml` bị dồn thành 3–8 tiếng mới chạy một lần, nên Render vẫn ngủ. Workflow vẫn giữ làm dự phòng, không tốn gì.
 - **Giờ chạy Render:** giữ thức 24/7 tốn ~720–744 giờ/tháng, vừa với 750 giờ miễn phí khi chỉ có một web service.
 
@@ -130,7 +130,9 @@ Restore vào tên database trong DATABASE_URL được coi là production: bắt
 | Web mở chậm khoảng 1 phút | UptimeRobot → Monitoring; sau đó tab Actions → Keepalive | Web đang ngủ: monitor UptimeRobot bị tạm dừng hoặc sai URL; keepalive dự phòng thiếu biến `APP_URL` |
 | Nhận email "Monitor is DOWN" từ UptimeRobot | Render → `eventhub` → Logs và Events | Deploy lỗi, hết giờ miễn phí trong tháng, hoặc TiDB/Redis không kết nối được |
 | Không có sự kiện nào | `/api/events` | Chưa seed (mục 5) |
-| Migration lỗi | Logs, ngay sau dòng `Applying migration` | Câu SQL TiDB chưa hỗ trợ |
+| Migration lỗi | Logs, ngay sau dòng `Applying migration` | Câu SQL TiDB chưa hỗ trợ. Không sửa migration đã áp dụng, không dùng `migrate reset` |
+| `Access denied` hoặc lỗi TLS khi nối TiDB | Logs; đối chiếu `DATABASE_URL` | Thiếu tiền tố user của TiDB, mật khẩu có ký tự đặc biệt chưa URL-encode, sai port 4000 hoặc thiếu `sslaccept=strict`. Không tắt xác minh TLS để né lỗi |
+| Build bị `Killed` / exit 137 | Logs, xem lỗi ở bước build hay lúc chạy | Hết RAM khi build. Không tự nâng gói trả phí |
 
 ## 8. Phương án đã cân nhắc và bỏ
 

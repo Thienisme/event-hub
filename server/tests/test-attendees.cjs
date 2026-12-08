@@ -18,7 +18,7 @@ assert.ok(['localhost', '127.0.0.1', '::1', '[::1]'].includes(new URL(API).hostn
 assert.ok(outbox, 'Cần MAIL_OUTBOX_DIR dùng chung với server.');
 
 require('ts-node/register');
-const { createCsv } = require('./src/utils/csv');
+const { createCsv } = require('../src/utils/csv');
 
 const prisma = new PrismaClient();
 const stamp = randomUUID();

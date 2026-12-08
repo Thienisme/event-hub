@@ -96,7 +96,7 @@ async function main() {
   if (login.status === 429) {
     throw new Error(
       'Bị rate limit (429) khi đăng nhập: đã hết hạn mức apiRateLimiter. ' +
-        'Đợi 60s rồi chạy lại, hoặc dùng `node run-all-tests.cjs`.'
+        'Đợi 60s rồi chạy lại, hoặc dùng `npm run test:all`.'
     );
   }
   const { token } = await login.json();

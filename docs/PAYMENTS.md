@@ -12,7 +12,7 @@ Tài liệu cho người và AI làm việc với giai đoạn 2. Lấy code là
 | Áp/gỡ mã cho đơn đang chờ, xem một đơn | `server/src/controllers/order.controller.ts` (`getOrder`, `applyOrderPromo`, `removeOrderPromo`) |
 | Danh sách chờ | `server/src/controllers/waitlist.controller.ts`, `server/src/utils/waitlistNotify.ts` |
 | Giao diện | `client/src/views/CheckoutView.vue`, `PaymentResultView.vue`, `PromoCodesView.vue`, `client/src/stores/order.ts` |
-| Test | `server/test-payments.cjs`, `server/test-promo-codes.cjs`, `server/test-waitlist.cjs` |
+| Test | `server/tests/test-payments.cjs`, `server/tests/test-promo-codes.cjs`, `server/tests/test-waitlist.cjs` |
 
 ## 1. Luồng mua vé
 
@@ -124,7 +124,7 @@ export MOMO_PARTNER_CODE=MOMO MOMO_ACCESS_KEY=testaccess MOMO_SECRET_KEY=testmom
 npx prisma migrate deploy && npm run seed
 npm run build && node dist/app.js &     # server dùng đúng các biến trên (biến đã export thắng .env)
 
-node test-payments.cjs                  # một bộ
+node tests/test-payments.cjs             # một bộ
 npm run test:all                        # tất cả (khởi động lại server nếu gặp 429 rate limit)
 ```
 

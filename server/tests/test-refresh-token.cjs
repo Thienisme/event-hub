@@ -1,3 +1,4 @@
+const SERVER_DIR = require('path').resolve(__dirname, '..'); // file test nằm trong server/tests/
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
 const { randomUUID } = require('node:crypto');
@@ -154,11 +155,11 @@ async function main() {
   if (existing) await existing.body.cancel();
   assert.equal(existing, null, `Cổng ${PORT} đang được sử dụng`);
 
-  const built = existsSync(join(__dirname, 'dist/app.js'));
+  const built = existsSync(join(SERVER_DIR, 'dist/app.js'));
   const args = built ? ['dist/app.js'] : ['-r', 'ts-node/register/transpile-only', 'src/app.ts'];
   const prisma = new PrismaClient();
   const child = spawn(process.execPath, args, {
-    cwd: __dirname,
+    cwd: SERVER_DIR,
     // Bỏ stdout của server con (log query Prisma ở development rất dài), giữ stderr để thấy lỗi.
     stdio: ['ignore', 'ignore', 'inherit'],
     env: {

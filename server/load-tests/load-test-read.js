@@ -14,13 +14,13 @@ import { Counter, Rate } from 'k6/metrics';
  * CÁCH ĐO STAMPEDE (bắt buộc phải làm cache LẠNH trước):
  *
  *   redis-cli --scan --pattern 'events:list:*' | xargs -r redis-cli del
- *   k6 run load-test-read.js
+ *   k6 run load-tests/load-test-read.js
  *
  * Nếu cache đang ấm sẵn, mọi request đều hit và bài test không nói lên điều gì:
  * stampede chỉ xảy ra ở đúng khoảnh khắc cache vừa hết hạn / vừa bị xoá.
  *
  * Chạy trang chi tiết thay vì danh sách:
- *   k6 run -e EVENT_ID=<uuid> load-test-read.js
+ *   k6 run -e EVENT_ID=<uuid> load-tests/load-test-read.js
  */
 
 // Hai loại kết quả, tách riêng để đọc được đúng vấn đề.
@@ -32,7 +32,7 @@ const cacheHitRate = new Rate('cache_hit_rate');
 const serverErrors = new Rate('server_errors');
 
 // Số VU cấu hình được, để kiểm chứng stampede lớn dần theo mức đồng thời:
-//   k6 run -e VUS=500 -e BASE_URL=http://localhost:5055/api load-test-read.js
+//   k6 run -e VUS=500 -e BASE_URL=http://localhost:5055/api load-tests/load-test-read.js
 const VUS = Number(__ENV.VUS || 100);
 
 export const options = {
@@ -57,7 +57,7 @@ export const options = {
 };
 
 // Cho phép trỏ tới server khác, cần thiết khi đo trên một instance riêng để đọc log:
-//   k6 run -e BASE_URL=http://localhost:5055/api load-test-read.js
+//   k6 run -e BASE_URL=http://localhost:5055/api load-tests/load-test-read.js
 const BASE_URL = __ENV.BASE_URL || 'http://localhost:5000/api';
 const EVENT_ID = __ENV.EVENT_ID || '';
 

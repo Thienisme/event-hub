@@ -5,6 +5,7 @@
  * (để dọn ảnh test trong UPLOAD_DIR) với script này.
  * Dùng: npm run test:upload
  */
+const SERVER_DIR = require('path').resolve(__dirname, '..'); // file test nằm trong server/tests/
 require('dotenv').config();
 const fs = require('fs');
 const http = require('http');
@@ -16,7 +17,7 @@ const sharp = require('sharp');
 const prisma = new PrismaClient();
 const API = process.env.BASE_URL || 'http://localhost:5000/api';
 const ORIGIN = new URL(API).origin;
-const UPLOAD_DIR = path.resolve(process.env.UPLOAD_DIR || path.join(__dirname, 'uploads'));
+const UPLOAD_DIR = path.resolve(process.env.UPLOAD_DIR || path.join(SERVER_DIR, 'uploads'));
 const G = '\u001b[32m';
 const R = '\u001b[31m';
 const D = '\u001b[2m';

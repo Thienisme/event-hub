@@ -41,12 +41,12 @@ export const options = {
 };
 
 // Cho phép trỏ tới server khác khi cần đo trên một instance riêng:
-//   k6 run -e BASE_URL=http://localhost:5055/api load-test.js
+//   k6 run -e BASE_URL=http://localhost:5055/api load-tests/load-test.js
 const BASE_URL = __ENV.BASE_URL || 'http://localhost:5000/api';
 // Truyền token qua biến môi trường thay vì dán cứng vào file:
 //   k6 run -e TOKEN="$(curl -s -X POST http://localhost:5000/api/auth/login \
 //     -H 'Content-Type: application/json' \
-//     -d '{"email":"...","password":"..."}' | node -pe "JSON.parse(require('fs').readFileSync(0,'utf8')).token")" load-test.js
+//     -d '{"email":"...","password":"..."}' | node -pe "JSON.parse(require('fs').readFileSync(0,'utf8')).token")" load-tests/load-test.js
 //
 // Lý do không dán cứng: token là credential, không nên nằm trong file được commit.
 // Token cũ trong file này còn bị ký bằng secret mặc định đã bị vá, nên nó đã hết

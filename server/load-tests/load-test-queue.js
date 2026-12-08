@@ -1,4 +1,4 @@
-/** k6 run -e EVENT_ID=... -e TOKENS='["token1","token2"]' load-test-queue.js */
+/** k6 run -e EVENT_ID=... -e TOKENS='["token1","token2"]' load-tests/load-test-queue.js */
 import http from 'k6/http';
 import { check, sleep } from 'k6';
 const base = (__ENV.BASE_URL || 'http://localhost:5000/api').replace(/\/$/, '');

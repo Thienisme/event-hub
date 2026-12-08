@@ -9,8 +9,9 @@
  *   - tối đa MỘT trong hai request được phép;
  *   - luôn còn ít nhất một admin đang hoạt động.
  */
+const SERVER_DIR = require('path').resolve(__dirname, '..'); // file test nằm trong server/tests/
 const path = require('path');
-require('dotenv').config({ path: path.join(__dirname, '.env') });
+require('dotenv').config({ path: path.join(SERVER_DIR, '.env') });
 
 /**
  * Chặn chạy nhầm trên dữ liệu thật.

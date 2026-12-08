@@ -87,22 +87,7 @@ Lưu ý: tên check bắt buộc là **tên job** trong `ci.yml`. Đổi tên jo
 
 ## 3. Các thành phần đang chạy
 
-| Thành phần | Dịch vụ | Ghi chú |
-|---|---|---|
-| Web (giao diện Vue + API Node) | Render, web service free, Docker | Ngủ sau 15 phút không có truy cập; 750 giờ/tháng |
-| Redis (Redlock, cache) | Render Key Value free | 25MB, không lưu bền (mất khi khởi động lại: chấp nhận được vì chỉ là cache/khoá) |
-| MySQL | TiDB Cloud Starter | Tương thích MySQL, **bắt buộc TLS**, free 5GB |
-| Ảnh banner | Lưu trong database (bảng `stored_files`) | Ổ đĩa Render free bị xoá mỗi lần deploy/ngủ |
-| Giữ web thức | UptimeRobot (free, mỗi 5 phút) | Kiêm giám sát: web chết thì gửi email. `keepalive.yml` chỉ còn dự phòng vì lịch GitHub chạy trễ hàng giờ (sự cố 10) |
-
-**Vì sao chọn bộ này** (sau khi thử nhiều hướng):
-
-| Hướng | Kết quả |
-|---|---|
-| Oracle Cloud Always Free (VPS ARM) | Từ chối thẻ ảo khi đăng ký |
-| Máy nhà + Cloudflare Quick Tunnel | Chạy được, nhưng link đổi mỗi lần khởi động lại → không demo từ xa được (code giữ ở nhánh `feat/home-deploy`) |
-| Vercel + Render + Upstash + Cloudinary + UptimeRobot | Quá nhiều tài khoản (về sau vẫn thêm riêng UptimeRobot để giữ thức, xem sự cố 10) |
-| **Render + TiDB Cloud** | 2 tài khoản, 0đ, link cố định, chạy 24/7 |
+Web (Vue + API trong một image Docker) chạy trên Render free, MySQL là TiDB Cloud Starter (bắt buộc TLS), Redis là Render Key Value, ảnh banner nằm trong database, UptimeRobot giữ web thức và báo email khi web chết. Bảng chi tiết từng dịch vụ, gói và các phương án đã thử rồi bỏ (Oracle Cloud, máy nhà + Cloudflare Tunnel, Vercel + nhiều dịch vụ): [`deploy/ENVIRONMENTS.md`](../deploy/ENVIRONMENTS.md) mục 1, 2 và 8.
 
 Bài học: chọn hạ tầng là **đánh đổi** giữa chi phí, độ phức tạp, độ tin cậy và mức "học được". Không có lựa chọn hoàn hảo.
 
