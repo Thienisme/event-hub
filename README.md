@@ -118,8 +118,8 @@ CI chạy cả ba nhóm (test tích hợp server, build client, E2E) với MySQL
 | [docs/PAYMENTS.md](docs/PAYMENTS.md) | Luồng VNPay/MoMo, mã giảm giá, danh sách chờ |
 | [docs/WAITING-ROOM.md](docs/WAITING-ROOM.md) | Thiết kế phòng chờ ảo |
 | [DESIGN.md](DESIGN.md) | Hệ thiết kế giao diện |
-| [deploy/ENVIRONMENTS.md](deploy/ENVIRONMENTS.md) | Môi trường, biến, bí mật |
-| [deploy/cloud/README.md](deploy/cloud/README.md) | Deploy Render + TiDB, backup và khôi phục |
+| [deploy/ENVIRONMENTS.md](deploy/ENVIRONMENTS.md) | Môi trường, biến, seed, backup, xử lý sự cố |
+| [deploy/cloud/README.md](deploy/cloud/README.md) | Các bước deploy Render + TiDB lần đầu |
 | [docs/DEVOPS-HOC-TAP.md](docs/DEVOPS-HOC-TAP.md) | Sổ tay CI/CD và các sự cố đã gặp |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Lộ trình và việc còn lại |
 | [AGENTS.md](AGENTS.md) | Quy ước code và kiến trúc chi tiết (cho người và AI cùng làm) |
