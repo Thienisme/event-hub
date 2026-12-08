@@ -1,7 +1,7 @@
 /**
  * DOI CHUNG: KHONG can thiep gi. De lock TTL het han TU NHIEN.
  *
- * Chay: node oversell-natural.cjs   (can BE :5000 + MySQL + Redis dang chay)
+ * Chay: node load-tests/oversell-natural.cjs   (can BE :5000 + MySQL + Redis dang chay)
  *
  * Cau hoi: khi lock 5000ms tu het trong luc transaction A con dang chay,
  * thi co oversell khong?

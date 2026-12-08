@@ -3,6 +3,7 @@
  * giữa các thao tác. Yêu cầu: server đang chạy, cùng DATABASE_URL với script này.
  * Dùng: npm run test:lifecycle
  */
+const SERVER_DIR = require('path').resolve(__dirname, '..'); // file test nằm trong server/tests/
 require('dotenv').config();
 const path = require('path');
 const { spawn } = require('child_process');
@@ -229,9 +230,9 @@ async function testProductionGuard(owner, organizer) {
   const port = 5900 + Math.floor(Math.random() * 90);
   const child = spawn(
     process.execPath,
-    ['-r', 'ts-node/register/transpile-only', path.join(__dirname, 'src/app.ts')],
+    ['-r', 'ts-node/register/transpile-only', path.join(SERVER_DIR, 'src/app.ts')],
     {
-      cwd: __dirname,
+      cwd: SERVER_DIR,
       env: { ...process.env, PORT: String(port), NODE_ENV: 'production', ALLOW_SIMULATED_PAYMENT: '', ORDER_SWEEP_INTERVAL_MS: '3600000' },
       stdio: 'ignore',
     }

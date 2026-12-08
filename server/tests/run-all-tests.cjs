@@ -14,7 +14,7 @@
  * `RateLimit-Reset` (server bật `standardHeaders: true`) để chờ đúng số giây
  * còn thiếu. Hết hạn sớm thì chạy tiếp ngay.
  *
- * Dùng: node run-all-tests.cjs
+ * Dùng: npm run test:all (từ thư mục server/)
  */
 const { spawn } = require('child_process');
 
@@ -60,7 +60,7 @@ const X = '\u001b[0m';
 
 function run(script) {
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, [script], { stdio: 'inherit' });
+    const child = spawn(process.execPath, [require('path').join(__dirname, script)], { stdio: 'inherit' });
     child.on('close', (code) => resolve(code ?? 1));
   });
 }

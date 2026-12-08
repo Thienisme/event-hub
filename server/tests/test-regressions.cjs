@@ -13,6 +13,7 @@
  * Yêu cầu: server đang chạy, cùng DATABASE_URL/JWT_SECRET/REDIS_* với script này.
  * Dùng:    npm run test:regressions
  */
+const SERVER_DIR = require('path').resolve(__dirname, '..'); // file test nằm trong server/tests/
 require('dotenv').config();
 const path = require('path');
 const { spawn } = require('child_process');
@@ -169,9 +170,9 @@ async function testRouteErrorDoesNotCrashServer() {
 
   const child = spawn(
     process.execPath,
-    ['-r', 'ts-node/register/transpile-only', path.join(__dirname, 'src/app.ts')],
+    ['-r', 'ts-node/register/transpile-only', path.join(SERVER_DIR, 'src/app.ts')],
     {
-      cwd: __dirname,
+      cwd: SERVER_DIR,
       env: {
         ...process.env,
         PORT: String(port),

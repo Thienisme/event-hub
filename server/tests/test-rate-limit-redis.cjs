@@ -1,3 +1,4 @@
+const SERVER_DIR = require('path').resolve(__dirname, '..'); // file test nằm trong server/tests/
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
 const { randomUUID } = require('node:crypto');
@@ -34,10 +35,10 @@ async function startServer(port, redisDown = false) {
     env.REDIS_PORT = '6399';
   }
 
-  const built = existsSync(join(__dirname, 'dist/app.js'));
+  const built = existsSync(join(SERVER_DIR, 'dist/app.js'));
   const command = built ? process.execPath : 'npx';
   const args = built ? ['dist/app.js'] : ['--no-install', 'ts-node', '--transpile-only', 'src/app.ts'];
-  const child = spawn(command, args, { cwd: __dirname, env, stdio: 'inherit', detached: true });
+  const child = spawn(command, args, { cwd: SERVER_DIR, env, stdio: 'inherit', detached: true });
   const state = { child, error: null, closed: false };
   state.done = new Promise((resolve) => {
     child.once('error', (error) => { state.error = error; });

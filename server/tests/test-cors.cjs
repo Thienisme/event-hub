@@ -15,6 +15,7 @@
  *   3. Integration: server chạy với `CORS_ORIGINS` riêng phải CHỈ cho phép
  *      origin đó (dựng thêm một instance trên cổng riêng).
  */
+const SERVER_DIR = require('path').resolve(__dirname, '..'); // file test nằm trong server/tests/
 require('dotenv').config();
 const { spawn } = require('child_process');
 const path = require('path');
@@ -64,7 +65,7 @@ async function main() {
   // compilerOptions của project — ghi đè `module` một cách tùy tiện sẽ xung đột
   // với `moduleResolution: NodeNext` và ts-node báo lỗi TS5110.
   require('ts-node').register({ transpileOnly: true });
-  const { parseAllowedOrigins, DEFAULT_CORS_ORIGINS } = require('./src/utils/cors');
+  const { parseAllowedOrigins, DEFAULT_CORS_ORIGINS } = require('../src/utils/cors');
 
   const defaults = parseAllowedOrigins(undefined);
   check(
@@ -116,7 +117,7 @@ async function main() {
     check(
       'server đang chạy ở cổng 5000',
       false,
-      'nhận 429 — đã hết hạn mức apiRateLimiter (100 req/phút). Đợi 60s rồi chạy lại, hoặc dùng `node run-all-tests.cjs`'
+      'nhận 429 — đã hết hạn mức apiRateLimiter (100 req/phút). Đợi 60s rồi chạy lại, hoặc dùng `npm run test:all`'
     );
   } else if (!health.ok) {
     check('server đang chạy ở cổng 5000', false, `health trả về HTTP ${health.status}`);
@@ -194,9 +195,9 @@ async function main() {
   const customOrigin = 'http://my-frontend.test';
   const child = spawn(
     process.execPath,
-    ['-r', 'ts-node/register/transpile-only', path.join(__dirname, 'src/app.ts')],
+    ['-r', 'ts-node/register/transpile-only', path.join(SERVER_DIR, 'src/app.ts')],
     {
-      cwd: __dirname,
+      cwd: SERVER_DIR,
       env: {
         ...process.env,
         PORT: String(customPort),

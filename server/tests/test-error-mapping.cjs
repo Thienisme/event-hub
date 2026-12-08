@@ -5,8 +5,9 @@
  * ở tầng DB, người dùng vẫn phải nhận 400/409 có thông báo rõ ràng, KHÔNG phải
  * 500 "Lỗi máy chủ".
  */
+const SERVER_DIR = require('path').resolve(__dirname, '..'); // file test nằm trong server/tests/
 const path = require('path');
-require('dotenv').config({ path: path.join(__dirname, '.env') });
+require('dotenv').config({ path: path.join(SERVER_DIR, '.env') });
 
 // errors.ts là TypeScript -> dùng ts-node để nạp thật, tránh chép lại logic.
 // Phải khai báo module/moduleResolution giống hệt tsconfig của server,
@@ -15,7 +16,7 @@ require('ts-node').register({
   transpileOnly: true,
   compilerOptions: { module: 'NodeNext', moduleResolution: 'NodeNext', esModuleInterop: true },
 });
-const { mapPrismaError } = require('./src/utils/errors.ts');
+const { mapPrismaError } = require('../src/utils/errors.ts');
 
 const G = '\u001b[32m';
 const R = '\u001b[31m';

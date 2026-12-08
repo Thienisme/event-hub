@@ -7,7 +7,7 @@ Hệ thống bán vé sự kiện: `client/` (Vue 3, Pinia, Tailwind, shadcn-vue
 ## Luật cho AI
 
 - **Không đọc:** `.env*` (chứa mật khẩu thật), `backups/` (dump database thật), `**/package-lock.json`, `**/dist/`, `node_modules/`.
-- **Không đọc nguyên** `PROJECT_NOTES.md` (~30k token) hay `TRICK.md`. Cần lý do thiết kế thì tìm mục bằng `grep -n '^##' PROJECT_NOTES.md` rồi chỉ đọc khoảng dòng đó. Hai file này có thể lệch với code: **lấy code làm chuẩn**.
+- `PROJECT_NOTES.md`, `TRICK.md` và `docs/PHONG-VAN.md` là ghi chú học riêng của chủ dự án, chỉ có ở máy (không nằm trong repo). **Không đọc nguyên**: cần lý do thiết kế thì tìm mục bằng `grep -n '^##' PROJECT_NOTES.md` rồi chỉ đọc khoảng dòng đó. Chúng có thể lệch với code: **lấy code làm chuẩn**. Không commit các file này.
 - Không commit, push hay tạo nhánh nếu người giao việc không yêu cầu. Chỉ sửa đúng các file được giao.
 - Không chạy test trên database thật hoặc TiDB production (xem mục Test).
 - `docs/DEVOPS-HOC-TAP.md` là sổ tay học CI/CD và deploy của chủ dự án (kèm sự cố đã gặp). Gặp sự cố CI/deploy mới đáng nhớ thì thêm một dòng vào mục 4 của file đó.
@@ -17,21 +17,21 @@ Hệ thống bán vé sự kiện: `client/` (Vue 3, Pinia, Tailwind, shadcn-vue
 | Chủ đề | File |
 |---|---|
 | Đặt vé, xác nhận, huỷ đơn | `server/src/controllers/order.controller.ts`, `server/src/utils/orderInventory.ts` |
-| Email vé, nhắc lịch | `server/src/utils/ticketEmail.ts`, `server/src/jobs/eventReminder.job.ts`, `server/test-ticket-email.cjs` |
+| Email vé, nhắc lịch | `server/src/utils/ticketEmail.ts`, `server/src/jobs/eventReminder.job.ts`, `server/tests/test-ticket-email.cjs` |
 | Đơn hết hạn | `server/src/jobs/expireOrders.job.ts` |
 | Thanh toán VNPay/MoMo, mã giảm giá, danh sách chờ | `docs/PAYMENTS.md` (luồng, chốt chặn, cách test), `server/src/payments/`, `server/src/controllers/payment.controller.ts` |
-| Phòng chờ ảo | `docs/WAITING-ROOM.md`, `server/src/utils/waitingRoom.ts`, `server/src/controllers/queue.controller.ts`, `server/test-waiting-room.cjs` |
-| Chuyển nhượng vé | `server/src/controllers/ticket.controller.ts`, `server/test-ticket-transfer.cjs`, `client/src/components/TransferTicketDialog.vue` |
+| Phòng chờ ảo | `docs/WAITING-ROOM.md`, `server/src/utils/waitingRoom.ts`, `server/src/controllers/queue.controller.ts`, `server/tests/test-waiting-room.cjs` |
+| Chuyển nhượng vé | `server/src/controllers/ticket.controller.ts`, `server/tests/test-ticket-transfer.cjs`, `client/src/components/TransferTicketDialog.vue` |
 | Soát vé QR (check-in) | `server/src/controllers/checkin.controller.ts`, `client/src/views/CheckInView.vue` |
-| Nhân viên soát vé | `server/src/controllers/eventStaff.controller.ts`, `client/src/views/EventStaffView.vue`, `client/src/views/CheckInEventsView.vue`, `server/test-event-staff.cjs` |
-| Khách tham dự, xuất CSV, gửi email | `server/src/controllers/attendee.controller.ts`, `server/src/utils/csv.ts`, `server/src/utils/broadcastEmail.ts`, `server/test-attendees.cjs` |
-| Huỷ sự kiện, ghi nhận hoàn tiền | `server/src/controllers/eventCancellation.controller.ts`, `server/src/utils/cancelEventEmail.ts`, `server/test-cancel-event.cjs` |
+| Nhân viên soát vé | `server/src/controllers/eventStaff.controller.ts`, `client/src/views/EventStaffView.vue`, `client/src/views/CheckInEventsView.vue`, `server/tests/test-event-staff.cjs` |
+| Khách tham dự, xuất CSV, gửi email | `server/src/controllers/attendee.controller.ts`, `server/src/utils/csv.ts`, `server/src/utils/broadcastEmail.ts`, `server/tests/test-attendees.cjs` |
+| Huỷ sự kiện, ghi nhận hoàn tiền | `server/src/controllers/eventCancellation.controller.ts`, `server/src/utils/cancelEventEmail.ts`, `server/tests/test-cancel-event.cjs` |
 | Sự kiện, loại vé | `server/src/controllers/event.controller.ts` |
 | Danh mục, bộ lọc danh sách sự kiện | `server/src/utils/eventFilters.ts`, `client/src/utils/categories.ts`, `client/src/views/HomeView.vue` |
 | Đăng nhập, phân quyền | `server/src/middlewares/auth.middleware.ts`, `server/src/utils/userState.ts` |
-| Email, quên mật khẩu, xác minh email | `server/src/utils/mailer.ts`, `server/src/controllers/emailAuth.controller.ts`, `server/test-password-reset.cjs` |
+| Email, quên mật khẩu, xác minh email | `server/src/utils/mailer.ts`, `server/src/controllers/emailAuth.controller.ts`, `server/tests/test-password-reset.cjs` |
 | Hồ sơ, đổi mật khẩu | `server/src/controllers/auth.controller.ts`, `client/src/views/ProfileView.vue` |
-| Bảng điều khiển bán vé | `server/src/controllers/dashboard.controller.ts`, `client/src/views/SalesDashboardView.vue`, `client/src/components/RevenueChart.vue`, `CategoryDonut.vue`, `StatTile.vue`, `server/test-dashboard.cjs` |
+| Bảng điều khiển bán vé | `server/src/controllers/dashboard.controller.ts`, `client/src/views/SalesDashboardView.vue`, `client/src/components/RevenueChart.vue`, `CategoryDonut.vue`, `StatTile.vue`, `server/tests/test-dashboard.cjs` |
 | Quản trị | `server/src/controllers/admin.controller.ts` |
 | Cache, Redis | `server/src/utils/cache.ts`, `server/src/config/redis.ts` |
 | Validation, giới hạn dữ liệu | `server/src/utils/validation.ts`, `server/prisma/schema.prisma` |
@@ -70,15 +70,15 @@ Test là script Node tự viết ở gốc `server/` (`test-*.cjs`), không dùn
 
 ```bash
 npm run test:all                     # tất cả bộ test, chạy tuần tự
-node test-regressions.cjs            # một bộ; không lọc được từng case
+node tests/test-regressions.cjs      # một bộ; không lọc được từng case
 BASE_URL=http://localhost:5055/api npm run test:all   # server ở cổng khác
 ```
 
 - **Test ghi vào database mà `DATABASE_URL` trỏ tới.** Biến môi trường đã đặt sẵn được ưu tiên hơn `.env`, nên hãy trỏ sang MySQL tạm. `test-admin-race.cjs` tạm hạ quyền toàn bộ admin và chỉ chạy với host cục bộ, trừ khi đặt `ALLOW_DESTRUCTIVE_TESTS=true`.
 - Rate limit nằm trong Redis dùng chung (prefix mặc định `rl:`, 100 request/phút, 30 request admin/phút, 5 lần đăng nhập sai/phút). Khởi động lại server không xoá bộ đếm Redis. Nếu nhận 429 dạng JSON `{ message }` khi test, chờ hết cửa sổ hoặc xoá khoá trên Redis cục bộ bằng `redis-cli --scan --pattern 'rl:*' | xargs -r redis-cli del`. **Không chạy lệnh này trên Redis production.** Server test tạm dùng chung Redis với dev server thì đặt `RATE_LIMIT_PREFIX` riêng (vd `rltmp:`), nếu không test bắn nhiều request sẽ chặn luôn dev server.
 - Trần 100 request/phút đọc từ `API_RATE_LIMIT_MAX` (mặc định 100). CI đặt `100000` để `run-all-tests.cjs` không phải chờ giữa các bộ; chạy test ở máy thì đặt biến này cho server tạm cũng nhanh hơn. Không đặt biến này trên production.
-- Bộ test mới cần thêm vào `SUITES` trong `run-all-tests.cjs` và `scripts` trong `package.json`.
-- `load-test*.js` chạy bằng k6. `oversell-*.cjs` tái hiện tranh chấp vé, không nằm trong `test:all`.
+- Test nằm trong `server/tests/`, load test và script tái hiện tranh chấp trong `server/load-tests/`. Bộ test mới cần thêm vào `SUITES` trong `tests/run-all-tests.cjs` và `scripts` trong `package.json`; đường dẫn tới `src/` hay `.env` tính từ `SERVER_DIR` (gốc `server/`), không dùng `__dirname` trực tiếp.
+- `load-tests/load-test*.js` chạy bằng k6. `load-tests/oversell-*.cjs` tái hiện tranh chấp vé, không nằm trong `test:all`.
 
 ### E2E client (Playwright)
 

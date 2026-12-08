@@ -1,7 +1,7 @@
 /**
  * TAI HIEN OVERSELL TREN API THAT
  *
- * Chay: node oversell-repro.cjs      (can BE :5000 + MySQL + Redis dang chay)
+ * Chay: node load-tests/oversell-repro.cjs      (can BE :5000 + MySQL + Redis dang chay)
  *
  * Khong sua code production. Chi dung 2 "van dong":
  *   1. Mot row lock MySQL de lam cham transaction cua request A
