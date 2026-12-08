@@ -186,3 +186,12 @@ export const ticketTransferRateLimiter = createLimiter('transfer', {
   standardHeaders: true,
   legacyHeaders: false,
 });
+
+export const refreshRateLimiter = createLimiter('refresh', {
+  windowMs: 60_000,
+  max: 30,
+  keyGenerator: (req) => req.ip ?? 'unknown',
+  message: { message: 'Quá nhiều yêu cầu phiên đăng nhập. Vui lòng thử lại sau 1 phút!' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});

@@ -8,6 +8,12 @@ import { AppError, handleControllerError } from '../utils/errors';
 import { invalidateUserState } from '../utils/userState';
 import { saveImage } from '../utils/storage';
 import { getJwtSecret } from '../config/auth';
+import { runWithDeadlockRetry } from '../utils/deadlockRetry';
+import { parseAllowedOrigins } from '../utils/cors';
+import {
+  clearRefreshCookie, getRefreshToken, hashRefreshToken, issueRefreshToken, lockSessionUser,
+  refreshReuseGraceMs, revokeRefreshFamily, revokeUserRefreshTokens, setRefreshCookie,
+} from '../utils/refreshTokens';
 
 // Người dùng tự đăng ký luôn được gán role CUSTOMER.
 // Role ORGANIZER/ADMIN chỉ có thể thay đổi thông qua cơ chế nội bộ (ví dụ: admin panel).
@@ -17,7 +23,7 @@ const SELF_REGISTER_ROLE = 'CUSTOMER';
 const signAccessToken = (user: { id: string; role: Role; tokenVersion: number }) =>
   jwt.sign({ userId: user.id, role: user.role, tv: user.tokenVersion }, getJwtSecret(), {
     algorithm: 'HS256',
-    expiresIn: '1d',
+    expiresIn: (process.env.ACCESS_TOKEN_TTL || '15m') as jwt.SignOptions['expiresIn'],
   });
 
 const PROFILE_SELECT = {
@@ -97,26 +103,30 @@ export const login = async (req: Request, res: Response) => {
       return res.status(401).json({ message: 'Email hoặc mật khẩu không chính xác!' });
     }
 
-    // Tài khoản bị khoá: vẫn kiểm tra mật khẩu trước để không lộ ra việc
-    // "email này tồn tại nhưng đã bị khoá" cho người lạ.
-    if (!user.isActive) {
-      return res.status(403).json({
-        message: 'Tài khoản đã bị khoá. Vui lòng liên hệ quản trị viên!',
-      });
-    }
-
-    // Thuật toán được ghim HS256 trong signAccessToken (khớp với verify).
-    const token = signAccessToken(user);
+    // Chỉ kiểm tra trạng thái khoá sau khi xác minh mật khẩu để tránh lộ tài khoản.
+    const session = await runWithDeadlockRetry(async (tx) => {
+      const current = await lockSessionUser(tx, user.id);
+      if (!current || current.tokenVersion !== user.tokenVersion) {
+        throw new AppError('Email hoặc mật khẩu không chính xác!', 401);
+      }
+      if (!current.isActive) {
+        throw new AppError('Tài khoản đã bị khoá. Vui lòng liên hệ quản trị viên!', 403);
+      }
+      const token = signAccessToken(current);
+      const refresh = await issueRefreshToken(tx, current, new Date());
+      return { token, refresh, role: current.role };
+    });
+    setRefreshCookie(res, session.refresh);
 
     return res.json({
       message: 'Đăng nhập thành công!',
-      token,
+      token: session.token,
       user: {
         id: user.id,
         email: user.email,
         fullName: user.fullName,
         avatarUrl: user.avatarUrl,
-        role: user.role,
+        role: session.role,
         emailVerifiedAt: user.emailVerifiedAt,
       },
     });
@@ -206,23 +216,140 @@ export const changePassword = async (req: Request, res: Response) => {
     }
 
     const hashed = await bcrypt.hash(newPassword, 10);
-    const claimed = await prisma.user.updateMany({
-      where: { id: userId, tokenVersion: user.tokenVersion },
-      data: { password: hashed, tokenVersion: { increment: 1 } },
+    const session = await runWithDeadlockRetry(async (tx) => {
+      const claimed = await tx.user.updateMany({
+        where: { id: userId, tokenVersion: user.tokenVersion },
+        data: { password: hashed, tokenVersion: { increment: 1 } },
+      });
+      if (!claimed.count) {
+        throw new AppError('Mật khẩu vừa được đổi ở nơi khác, vui lòng thử lại!', 409);
+      }
+
+      await revokeUserRefreshTokens(tx, userId);
+      const updated = { ...user, tokenVersion: user.tokenVersion + 1 };
+      const token = signAccessToken(updated);
+      const refresh = await issueRefreshToken(tx, updated, new Date());
+      return { token, refresh };
     });
 
-    if (claimed.count === 0) {
-      throw new AppError('Mật khẩu vừa được đổi ở nơi khác, vui lòng thử lại!', 409);
-    }
-
-    await invalidateUserState(userId);
-    // Xoá lần hai sau 1 giây: một request đọc DB ngay TRƯỚC khi ghi có thể ghi
-    // trạng thái cũ vào cache SAU lần xoá đầu, giữ token cũ sống thêm tối đa 30 giây.
-    setTimeout(() => void invalidateUserState(userId), 1000).unref();
-
-    const token = signAccessToken({ ...user, tokenVersion: user.tokenVersion + 1 });
-    return res.json({ message: 'Đổi mật khẩu thành công!', token });
+    await invalidateSessionsCache(userId);
+    setRefreshCookie(res, session.refresh);
+    return res.json({ message: 'Đổi mật khẩu thành công!', token: session.token });
   } catch (error) {
     return handleControllerError(res, 'changePassword', error);
+  }
+};
+
+const SESSION_EXPIRED = 'Phiên đăng nhập đã hết, vui lòng đăng nhập lại!';
+
+async function invalidateSessionsCache(userId: string) {
+  await invalidateUserState(userId);
+  // Một request đọc DB trước commit có thể ghi cache cũ sau lần xoá đầu.
+  setTimeout(() => void invalidateUserState(userId), 1000).unref();
+}
+
+export const refresh = async (req: Request, res: Response) => {
+  try {
+    const cookie = getRefreshToken(req);
+    if (!cookie) return res.status(401).json({ message: SESSION_EXPIRED });
+
+    const origin = req.get('origin');
+    if (origin !== undefined && origin !== `${req.protocol}://${req.get('host')}`
+      && !parseAllowedOrigins(process.env.CORS_ORIGINS).includes(origin)) {
+      return res.status(403).json({ message: 'Origin không được phép!' });
+    }
+
+    const tokenHash = hashRefreshToken(cookie);
+    const result = await runWithDeadlockRetry(async (tx) => {
+      const now = new Date();
+      // Chỉ một request được xoay vòng. Dòng đã dùng giúp phát hiện token bị dùng lại.
+      const claimed = await tx.refreshToken.updateMany({
+        where: { tokenHash, usedAt: null, revokedAt: null, expiresAt: { gt: now } },
+        data: { usedAt: now },
+      });
+      const row = await tx.refreshToken.findUnique({ where: { tokenHash } });
+      if (!row || row.revokedAt || row.expiresAt <= now) return { kind: 'expired' } as const;
+
+      if (!claimed.count) {
+        if (!row.usedAt) return { kind: 'expired' } as const;
+        // Tab thua đua giữ cookie để trình duyệt dùng token mới từ tab thắng.
+        if (now.getTime() - row.usedAt.getTime() <= refreshReuseGraceMs()) {
+          return { kind: 'race' } as const;
+        }
+        await lockSessionUser(tx, row.userId);
+        await revokeRefreshFamily(tx, row.familyId);
+        return { kind: 'reused', familyId: row.familyId } as const;
+      }
+
+      const user = await lockSessionUser(tx, row.userId);
+      if (!user) return { kind: 'expired' } as const;
+      if (!user.isActive) throw new AppError('Tài khoản đã bị khoá!', 403);
+      if (row.tokenVersion !== user.tokenVersion) return { kind: 'expired' } as const;
+
+      const issuedAt = new Date();
+      if (row.expiresAt <= issuedAt || row.sessionExpiresAt <= issuedAt) {
+        return { kind: 'expired' } as const;
+      }
+      const next = await issueRefreshToken(tx, user, issuedAt, row);
+      return { kind: 'rotated', token: signAccessToken(user), next } as const;
+    }, { isolationLevel: 'ReadCommitted' });
+
+    if (result.kind === 'rotated') {
+      setRefreshCookie(res, result.next);
+      return res.json({ token: result.token });
+    }
+    if (result.kind === 'race') {
+      return res.status(409).json({
+        code: 'REFRESH_RACE',
+        message: 'Phiên vừa được gia hạn ở tab khác, vui lòng thử lại.',
+      });
+    }
+    if (result.kind === 'reused') {
+      console.warn('[refresh] Phát hiện dùng lại token đã xoay vòng, thu hồi phiên:', result.familyId);
+    }
+    clearRefreshCookie(res);
+    return res.status(401).json({ message: SESSION_EXPIRED });
+  } catch (error) {
+    return handleControllerError(res, 'refresh', error);
+  }
+};
+
+export const logout = async (req: Request, res: Response) => {
+  try {
+    const cookie = getRefreshToken(req);
+    if (cookie) {
+      const tokenHash = hashRefreshToken(cookie);
+      await runWithDeadlockRetry(async (tx) => {
+        const row = await tx.refreshToken.findUnique({
+          where: { tokenHash }, select: { userId: true, familyId: true },
+        });
+        if (row && await lockSessionUser(tx, row.userId)) {
+          await revokeRefreshFamily(tx, row.familyId);
+        }
+      });
+    }
+    clearRefreshCookie(res);
+    return res.status(204).end();
+  } catch (error) {
+    return handleControllerError(res, 'logout', error);
+  }
+};
+
+export const logoutAll = async (req: Request, res: Response) => {
+  try {
+    const { userId, tv } = req.user!;
+    await runWithDeadlockRetry(async (tx) => {
+      const claimed = await tx.user.updateMany({
+        where: { id: userId, tokenVersion: tv ?? 0 },
+        data: { tokenVersion: { increment: 1 } },
+      });
+      if (!claimed.count) throw new AppError('Token đã hết hiệu lực, vui lòng đăng nhập lại!', 403);
+      await revokeUserRefreshTokens(tx, userId);
+    });
+    await invalidateSessionsCache(userId);
+    clearRefreshCookie(res);
+    return res.json({ message: 'Đã đăng xuất khỏi mọi thiết bị!' });
+  } catch (error) {
+    return handleControllerError(res, 'logoutAll', error);
   }
 };

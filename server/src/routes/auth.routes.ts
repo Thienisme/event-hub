@@ -2,7 +2,7 @@ import { forgotPassword, resetPassword, verifyEmail, resendVerification } from '
 import { forgotPasswordSchema, resetPasswordSchema, emailTokenSchema } from '../utils/validation';
 import { forgotIpLimiter, forgotEmailLimiter, resendVerificationLimiter } from '../middlewares/rateLimit.middleware';
 import { Router, Request, Response } from 'express';
-import { register, login, updateProfile, changePassword, updateAvatar, removeAvatar } from '../controllers/auth.controller';
+import { register, login, updateProfile, changePassword, updateAvatar, removeAvatar, refresh, logout, logoutAll } from '../controllers/auth.controller';
 import { authenticate } from '../middlewares/auth.middleware';
 import {
   validateBody,
@@ -14,6 +14,7 @@ import {
 import {
   authRateLimiter,
   registerRateLimiter,
+  refreshRateLimiter,
   passwordChangeRateLimiter,
 } from '../middlewares/rateLimit.middleware';
 import { parseImageUpload } from '../controllers/upload.controller';
@@ -30,6 +31,9 @@ router.post('/resend-verification', authenticate, resendVerificationLimiter, res
 
 // Chống brute-force: 5 lần thất bại/phút cho login
 router.post('/login', authRateLimiter, validateBody(loginSchema), login);
+router.post('/refresh', refreshRateLimiter, refresh);
+router.post('/logout', refreshRateLimiter, logout);
+router.post('/logout-all', authenticate, logoutAll);
 // Chống spam account: 10 lần đăng ký/phút (thành công hay thất bại đều đếm)
 router.post('/register', registerRateLimiter, validateBody(registerSchema), register);
 

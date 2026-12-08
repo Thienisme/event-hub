@@ -172,9 +172,12 @@ Chi tiết và cách test ở `docs/PAYMENTS.md`. Những điều không đượ
 
 ### Xác thực và phân quyền
 
-- `authenticate` gán `req.user.currentRole` từ database (qua cache). **Kiểm tra quyền bằng `currentRole`, không dùng `role` trong JWT** vì token sống 1 ngày.
+- `authenticate` gán `req.user.currentRole` từ database (qua cache). **Kiểm tra quyền bằng `currentRole`, không dùng `role` trong JWT** vì role trong token là bản sao tại thời điểm cấp.
 - **Thu hồi token bằng `users.tokenVersion`:** JWT mang `tv` lúc cấp (thiếu thì coi là 0), `authenticate` trả 403 nếu `tv` khác `tokenVersion` trong `getUserState`. Đổi mật khẩu (`POST /api/auth/change-password`) tăng `tokenVersion` bằng `updateMany` có điều kiện số cũ, gọi `invalidateUserState` và trả token mới. Cấp token mới chỉ qua `signAccessToken` để luôn có `tv`. Message 403 này phải chứa chữ "token" để client coi là hết phiên.
-- Sai mật khẩu hiện tại trả **400, không phải 401**: client coi mọi 401 là hết phiên và đăng xuất.
+- Access token mặc định 15 phút (`ACCESS_TOKEN_TTL=15m`). Refresh token chỉ lưu SHA-256 trong database, gửi qua cookie `eh_rt` với HttpOnly, SameSite=Strict, Path=/api/auth. `COOKIE_SECURE` mặc định bật ở production, có thể đặt `true` hoặc `false`.
+- `POST /api/auth/refresh` xoay vòng bằng `updateMany` có điều kiện. Hai tab đua nhau nhận một lượt thành công, lượt thua trả 409 `REFRESH_RACE` và giữ cookie trong thời gian ân hạn (`REFRESH_REUSE_GRACE_SECONDS=20`). Dùng lại sau ân hạn thu hồi cả family. Hạn refresh trượt theo `REFRESH_TOKEN_DAYS=30`, tối đa `REFRESH_SESSION_MAX_DAYS=90` kể từ lúc cấp family.
+- Dòng refresh giữ `tokenVersion` lúc cấp và đối chiếu với DB cùng trạng thái khoá. Khi admin khoá tài khoản, lần refresh kế tiếp bị từ chối. `logout` thu hồi family hiện tại. `logout-all`, đổi và đặt lại mật khẩu tăng phiên bản và thu hồi mọi refresh token của user. Đổi mật khẩu cấp family mới cho thiết bị đang thao tác.
+- Sai mật khẩu hiện tại trả **400, không phải 401**: client coi 401 (và 403 có chữ "token") là hết phiên, thử gia hạn rồi đăng xuất.
 - Đổi quyền admin khoá các dòng admin bằng `FOR UPDATE`, đếm kết quả trong JS (không dùng `count()`), và chạy qua `runWithDeadlockRetry`.
 
 ### Email và token dùng một lần
@@ -236,6 +239,7 @@ Giới hạn trong `LIMITS` (`utils/validation.ts`) phải khớp với độ d�
 - **`api/axios.ts` nhận diện loại lỗi 403 bằng regex trên message tiếng Việt** ("token", "bị khoá", "không có quyền"). Đổi các thông báo này ở `auth.middleware.ts` thì phải sửa cả regex.
 - `api/session.ts` là kênh callback giữa axios và `main.ts`, tránh vòng import với router.
 - `token` lưu ở `localStorage`, `user` chỉ nằm trong RAM. Router guard của route cần role phải chờ `authStore.ensureProfile()`.
+- **Gia hạn phiên trong `api/axios.ts`:** gặp 401 hoặc 403 có chữ "token", interceptor gọi `/auth/refresh` đúng một lần (single-flight: nhiều request hết hạn cùng lúc chung một lượt gọi), 409 `REFRESH_RACE` thì chờ 300 ms thử lại một lần, rồi gửi lại request gốc. Không thử với `/auth/login`, `/auth/refresh`, `/auth/logout`, `/auth/register`. `apiClient` dùng `withCredentials` để gửi cookie `eh_rt`; token mới báo cho store qua `notifyTokenRefreshed` trong `api/session.ts`. `logout()` gọi `/auth/logout` trong nền để thu hồi phiên ở server.
 - Prisma `Decimal` được serialize thành chuỗi, phải chuyển sang số trước khi tính toán.
 - `confirmOrder`/`cancelOrder` chỉ trả `tickets` trần, nên store ghép lại `ticketType` cũ theo ticket id.
 - Trang soát vé (`/my-events/:id/check-in`) quét QR bằng `vue-qrcode-reader`. Camera chỉ chạy trên HTTPS hoặc localhost; luôn giữ ô nhập mã tay dự phòng. File WASM của bộ giải mã được tự phục vụ qua `setZXingModuleOverrides` (mặc định nó tải từ CDN), và CSP ở `app.ts` cần `'wasm-unsafe-eval'` trong `script-src`.

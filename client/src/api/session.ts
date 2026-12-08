@@ -9,16 +9,18 @@
  * - Import `router` vào axios.ts sẽ tạo vòng import: router -> stores/auth ->
  *   api/axios -> router.
  *
- * Nên axios chỉ báo "có 401", còn main.ts đăng ký callback để điều hướng.
+ * Axios thử gia hạn khi gặp 401/403 token, rồi báo kết quả qua callback của main.ts.
  * Module này không import gì -> không bao giờ gây vòng import.
  */
 type SessionExpiredHandler = () => void;
 type AccountBlockedHandler = (message: string) => void;
 type PermissionChangedHandler = () => void;
+type TokenRefreshedHandler = (token: string) => void;
 
 let handler: SessionExpiredHandler | null = null;
 let blockedHandler: AccountBlockedHandler | null = null;
 let permissionChangedHandler: PermissionChangedHandler | null = null;
+let tokenRefreshedHandler: TokenRefreshedHandler | null = null;
 
 /** Đăng ký callback xử lý khi token hết hạn (gọi 1 lần khi app khởi động). */
 export const setSessionExpiredHandler = (fn: SessionExpiredHandler): void => {
@@ -44,7 +46,15 @@ export const setPermissionChangedHandler = (fn: PermissionChangedHandler): void 
   permissionChangedHandler = fn;
 };
 
-/** Được axios gọi khi API trả về 401. */
+export const setTokenRefreshedHandler = (fn: TokenRefreshedHandler): void => {
+  tokenRefreshedHandler = fn;
+};
+
+export const notifyTokenRefreshed = (token: string): void => {
+  tokenRefreshedHandler?.(token);
+};
+
+/** Được axios gọi khi phiên hết hạn và không thể gia hạn. */
 export const notifySessionExpired = (): void => {
   handler?.();
 };

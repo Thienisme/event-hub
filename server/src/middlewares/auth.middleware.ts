@@ -9,7 +9,7 @@ import { getUserState } from '../utils/userState';
  *
  * VÌ SAO PHẢI HỎI DB Ở ĐÂY (chứ không chỉ verify chữ ký):
  *
- * Token sống tới 1 ngày và chứa bản sao role từ lúc đăng nhập. Nếu chỉ verify
+ * Token có hạn mặc định 15 phút và chứa bản sao role từ lúc đăng nhập. Nếu chỉ verify
  * chữ ký thì khi admin khoá một tài khoản, tài khoản đó vẫn đặt vé, vẫn xem đơn,
  * vẫn gọi được API của organizer cho tới khi token hết hạn.
  *
@@ -91,7 +91,7 @@ export const authenticate = async (
  *
  * VÌ SAO PHẢI ĐỌC ROLE TỪ DB MÀ KHÔNG TIN JWT:
  *
- * Role nằm trong payload của token (`{ userId, role }`) và token sống tới 1 ngày.
+ * Role nằm trong payload của token (`{ userId, role }`) và token có hạn mặc định 15 phút.
  * Nếu chỉ tin JWT thì khi admin hạ quyền hoặc khoá một tài khoản, người đó vẫn
  * giữ được quyền cũ cho tới khi token hết hạn. Đây là lỗ hổng kinh điển của
  * "role trong token" khi không có cơ chế vô hiệu token.
