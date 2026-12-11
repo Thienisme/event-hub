@@ -105,7 +105,7 @@ Sinh `JWT_SECRET`: `node -e "console.log(require('crypto').randomBytes(32).toStr
 Test tích hợp gọi API thật và **ghi vào database**, chỉ chạy trên database dev hoặc database tạm.
 
 ```bash
-cd server && npm run test:all                                  # 29 bộ test, cần server đang chạy
+cd server && npm run test:all                                  # 30 bộ test, cần server đang chạy
 cd client && E2E_API_URL=http://localhost:5000/api npm run test:e2e   # 19 test Playwright
 ```
 

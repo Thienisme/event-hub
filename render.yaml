@@ -66,6 +66,10 @@ services:
       # Tên miền riêng và URL gốc của Render (vẫn truy cập được), cách nhau bằng dấu phẩy.
       - key: CORS_ORIGINS
         value: https://eventhub.truongvanthi3n.cv,https://eventhub-v3xy.onrender.com
+      # Trang giao diện ở URL gốc của Render chuyển 301 sang APP_PUBLIC_URL; /api không chuyển
+      # (IPN thanh toán, UptimeRobot). Bỏ tên miền riêng thì xoá biến này.
+      - key: REDIRECT_HOSTS
+        value: eventhub-v3xy.onrender.com
     # Không khai báo PORT: Render cấp và ứng dụng đọc process.env.PORT.
 
   # Redis chỉ nhận kết nối nội bộ từ dịch vụ cùng region.
