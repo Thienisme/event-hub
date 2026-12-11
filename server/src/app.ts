@@ -34,7 +34,7 @@ import { startExpireOrdersJob } from './jobs/expireOrders.job';
 import { errorMiddleware, logUnexpectedError, mapPrismaError } from './utils/errors';
 import { parseAllowedOrigins } from './utils/cors';
 import { createHostRedirect } from './utils/hostRedirect';
-import { getSentryOrigin, isSentryEnabled } from './config/sentry';
+import { getPrismaErrorCode, getSentryOrigin, isSentryEnabled } from './config/sentry';
 import { assertAuthConfig } from './config/auth';
 import { apiRateLimiter } from './middlewares/rateLimit.middleware';
 import { cacheClient, redisClient } from './config/redis';
@@ -155,9 +155,25 @@ app.use('/api/organizer', organizerRoutes);
 app.use('/api/uploads', uploadRoutes);
 
 // Health Check
+// Lớn hơn số kết nối trong pool Prisma (mặc định số CPU x 2 + 1; container có
+// thể thấy cả CPU của máy chủ, máy dev là 21). Kết nối chết hỏng ngay nên thử
+// nhiều lần vẫn nhanh.
+const HEALTH_MAX_ATTEMPTS = 50;
+
 app.get('/api/health', async (req: Request, res: Response) => {
   try {
-    await prisma.$queryRaw`SELECT 1`;
+    // Render free ngủ rồi thức dậy, các kết nối cũ trong pool đã bị TiDB đóng.
+    // Mỗi câu lấy phải một kết nối chết hỏng với P1017 và Prisma bỏ kết nối đó,
+    // nên thử lại tới khi gặp kết nối sống hoặc mở kết nối mới. Chỉ thử lại với
+    // P1017: database sập thật (P1001...) vẫn trả 500 ngay và vẫn báo Sentry.
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        await prisma.$queryRaw`SELECT 1`;
+        break;
+      } catch (error) {
+        if (attempt >= HEALTH_MAX_ATTEMPTS || getPrismaErrorCode(error) !== 'P1017') throw error;
+      }
+    }
     res.json({
       status: 'ok',
       message: 'EventHub Server & Database are running smoothly!',
