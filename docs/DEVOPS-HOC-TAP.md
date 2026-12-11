@@ -23,7 +23,7 @@ Hướng dẫn deploy từng bước: [`deploy/cloud/README.md`](../deploy/cloud
       + bơm biến môi trường → container chạy `prisma migrate deploy` rồi `node dist/app.js`
       → Render gọi /api/health: 200 thì chuyển người dùng sang bản mới; lỗi thì giữ bản cũ
         ▼
- ⑤ https://eventhub-v3xy.onrender.com chạy bản mới
+ ⑤ https://eventhub.truongvanthi3n.cv chạy bản mới
     UptimeRobot gọi /api/health mỗi 5 phút để Render free không ngủ, web chết thì gửi email
     (GitHub Actions keepalive.yml chỉ còn là dự phòng)
 ```
@@ -108,6 +108,7 @@ Bài học: chọn hạ tầng là **đánh đổi** giữa chi phí, độ ph�
 | 9 | CI mất ~9 phút, càng thêm test càng chậm | Bước test 551 giây nhưng chỉ ~1 phút chạy thật: rate limit 100 request/phút theo IP áp cả lên CI (mọi test gọi từ `127.0.0.1`), `run-all-tests.cjs` phải chờ cửa sổ reset 8 lần | **Đo trước khi sửa:** xem thời gian từng bước (`gh api .../jobs`) rồi đọc log bước chậm nhất. Cấu hình bảo vệ production (rate limit, timeout) nên đọc từ biến môi trường có mặc định an toàn (`API_RATE_LIMIT_MAX`); CI đặt cao → còn ~3,5 phút (PR #23) |
 | 10 | Đặt keepalive mỗi 10 phút mà Render vẫn ngủ | Lịch `schedule` của GitHub Actions là việc ưu tiên thấp: thực tế chạy cách nhau 3–8 tiếng | Xem **lịch sử chạy thật** (`gh run list`), đừng tin cấu hình. Việc cần đúng giờ dùng dịch vụ chuyên (UptimeRobot), được thêm cả cảnh báo khi web chết |
 | 11 | `gh pr create` báo `must be a collaborator` | Máy đăng nhập hai tài khoản GitHub, tài khoản đang active chỉ có quyền đọc repo | `gh auth status` xem tài khoản nào active; dùng token tài khoản chủ repo cho từng lệnh: `GH_TOKEN=$(gh auth token --user <tên>) gh ...` |
+| 12 | Gắn tên miền riêng: Render báo `verified` nhưng `weren't able to issue a certificate` | Render xin chứng chỉ ngay khi vừa thấy bản ghi CNAME, lúc DNS chưa lan khắp nơi | Kiểm tra DNS bằng `dig` (CNAME đúng, không có AAAA hay CAA chặn) và kiểm tra thật bằng `curl`/`openssl s_client`; DNS sạch thì chỉ cần **Retry Verification**. Đổi tên miền thì sửa cả `APP_PUBLIC_URL` (link email, URL trả về sau thanh toán) và `CORS_ORIGINS` |
 
 ---
 
@@ -159,7 +160,7 @@ docker compose logs -f <service>              # xem log
 docker build -t ten:tag .                     # build image theo Dockerfile
 
 # Kiểm tra web thật
-curl https://eventhub-v3xy.onrender.com/api/health
+curl https://eventhub.truongvanthi3n.cv/api/health
 ```
 
 ---

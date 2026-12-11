@@ -3,7 +3,7 @@
 Bảng tra nhanh: app chạy ở đâu, dùng dịch vụ gì, biến môi trường nào, bí mật nằm ở đâu.
 Hướng dẫn deploy từng bước xem [`deploy/cloud/README.md`](cloud/README.md).
 
-**Link demo:** https://eventhub-v3xy.onrender.com
+**Link demo:** https://eventhub.truongvanthi3n.cv (URL gốc của Render https://eventhub-v3xy.onrender.com vẫn chạy)
 
 ## 1. Ba môi trường
 
@@ -25,6 +25,7 @@ Hướng dẫn deploy từng bước xem [`deploy/cloud/README.md`](cloud/README
 | Render: web service `eventhub` | Chạy image Docker (giao diện + API) | Free, 750 giờ/tháng | Dashboard → `eventhub` → Logs / Environment |
 | Render: Key Value `eventhub-redis` | Redis cho Redlock, cache | Free, 25MB, không lưu bền | Dashboard → `eventhub-redis` |
 | TiDB Cloud: cluster `Event-hub` | MySQL (tương thích) | Starter, free 5GB | SQL Editor, Networking |
+| Ola.cv: tên miền `truongvanthi3n.cv` | DNS: `CNAME eventhub → eventhub-v3xy.onrender.com`; Render tự cấp HTTPS (Let's Encrypt) | 10 USD/năm, tự gia hạn ngày 10/12 | Domain → ⋮ → Edit DNS Records; Render → `eventhub` → Settings → Custom Domains |
 
 TiDB có hai database: `eventhub` (dữ liệu thật của demo) và `eventhub_verify` (chỉ để chạy test, test ghi dữ liệu rác).
 
@@ -45,9 +46,9 @@ Service `eventhub` → **Environment**. 🔒 là bí mật: chỉ nằm trên Re
 | `TRUST_PROXY` | `1` (sau proxy của Render) | `render.yaml` |
 | `TZ` | `Asia/Ho_Chi_Minh` | `render.yaml` |
 | `ALLOW_SIMULATED_PAYMENT` | `true` (bật thanh toán giả lập cho demo) | `render.yaml` |
-| `CORS_ORIGINS` | `https://eventhub-v3xy.onrender.com` | `render.yaml` |
+| `CORS_ORIGINS` | `https://eventhub.truongvanthi3n.cv,https://eventhub-v3xy.onrender.com` (danh sách cách nhau bằng dấu phẩy) | `render.yaml` |
 | `MAIL_DRIVER` | `brevo` trên Render, mặc định `log` ở dev/CI | `render.yaml` |
-| `APP_PUBLIC_URL` | `https://eventhub-v3xy.onrender.com`; mặc định `http://localhost:5173` | `render.yaml`, sửa nếu tên miền thay đổi |
+| `APP_PUBLIC_URL` | `https://eventhub.truongvanthi3n.cv`; mặc định `http://localhost:5173` | `render.yaml`, sửa nếu tên miền thay đổi |
 | `BREVO_API_KEY` 🔒 | API key Brevo | Tự đặt (`sync: false`) |
 | `MAIL_FROM` | `EventHub <email đã xác thực với Brevo>` | Tự đặt (`sync: false`) |
 | `MAIL_OUTBOX_DIR` | Tuỳ chọn với driver `log`; CI dùng `/tmp/eventhub-mail-outbox`, mỗi thư một JSON chứa token | Dev/CI đặt; không public thư mục này |

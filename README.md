@@ -2,7 +2,7 @@
 
 Hệ thống bán vé sự kiện full-stack (Vue 3 + Express + MySQL + Redis). Dự án xoay quanh bài toán khó nhất của bán vé: **nhiều người cùng mua một lúc mà không bán quá số vé, không trừ tiền hai lần, không cho một vé vào cổng hai lần**.
 
-**Demo:** https://eventhub-v3xy.onrender.com (Render free nên lần đầu có thể chờ ~30 giây)
+**Demo:** https://eventhub.truongvanthi3n.cv (Render free nên lần đầu có thể chờ ~30 giây)
 
 | Tài khoản demo | Vai trò |
 |---|---|
