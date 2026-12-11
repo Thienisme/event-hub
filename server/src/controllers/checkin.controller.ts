@@ -122,7 +122,7 @@ export const checkInTicket = async (req: Request, res: Response) => {
     const now = new Date();
     const claimed = await prisma.$transaction(async tx => {
       const [current] = await tx.$queryRaw<Array<{ cancelledAt: Date | null }>>`
-        SELECT cancelledAt FROM events WHERE id = ${event.id} FOR SHARE`;
+        SELECT cancelledAt FROM events WHERE id = ${event.id} FOR UPDATE`;
       if (!current || current.cancelledAt) return null;
       return tx.ticket.updateMany({
         // Kèm mã vừa tra để vé đã đổi người giữ không soát được bằng mã cũ.

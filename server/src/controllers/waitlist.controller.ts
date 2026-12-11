@@ -11,7 +11,7 @@ export const joinWaitlist = async (req: Request, res: Response) => {
       if (!target) throw new AppError('Không tìm thấy loại vé!', 404);
       // Khoá sự kiện trước tồn kho, cùng thứ tự với huỷ và đặt vé.
       const [event] = await tx.$queryRaw<Array<{ endTime: Date; cancelledAt: Date | null }>>`
-        SELECT endTime, cancelledAt FROM events WHERE id = ${target.eventId} FOR SHARE`;
+        SELECT endTime, cancelledAt FROM events WHERE id = ${target.eventId} FOR UPDATE`;
       if (!event) throw new AppError('Không tìm thấy loại vé!', 404);
       if (event.cancelledAt) throw new AppError('Sự kiện đã bị huỷ!', 409);
       if (event.endTime <= new Date()) throw new AppError('Sự kiện đã kết thúc!', 409);

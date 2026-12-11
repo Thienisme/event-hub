@@ -18,12 +18,22 @@ export function scrubBreadcrumb(breadcrumb: Breadcrumb): Breadcrumb | null {
   return breadcrumb;
 }
 
+// Extension trình duyệt chạy script ngay trên trang; lỗi của chúng không phải lỗi của app.
+const EXTENSION_URL = /^(chrome|moz|safari(-web)?|ms-browser)-extension:\/\//;
+
+function isFromBrowserExtension(event: Event): boolean {
+  const frames = (event.exception?.values ?? []).flatMap((exception) => exception.stacktrace?.frames ?? []);
+  const files = frames.map((frame) => frame.filename || frame.abs_path || '').filter(Boolean);
+  return files.length > 0 && files.every((file) => EXTENSION_URL.test(file));
+}
+
 export function scrubEvent<T extends Event>(event: T, hint: EventHint): T | null {
   const error = hint.originalException;
   if (isAxiosError(error) &&
       (error.code === 'ERR_CANCELED' || (error.response && error.response.status < 500))) {
     return null;
   }
+  if (isFromBrowserExtension(event)) return null;
 
   if (event.request) {
     delete event.request.data;

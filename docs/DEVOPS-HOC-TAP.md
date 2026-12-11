@@ -109,6 +109,7 @@ Bài học: chọn hạ tầng là **đánh đổi** giữa chi phí, độ ph�
 | 10 | Đặt keepalive mỗi 10 phút mà Render vẫn ngủ | Lịch `schedule` của GitHub Actions là việc ưu tiên thấp: thực tế chạy cách nhau 3–8 tiếng | Xem **lịch sử chạy thật** (`gh run list`), đừng tin cấu hình. Việc cần đúng giờ dùng dịch vụ chuyên (UptimeRobot), được thêm cả cảnh báo khi web chết |
 | 11 | `gh pr create` báo `must be a collaborator` | Máy đăng nhập hai tài khoản GitHub, tài khoản đang active chỉ có quyền đọc repo | `gh auth status` xem tài khoản nào active; dùng token tài khoản chủ repo cho từng lệnh: `GH_TOKEN=$(gh auth token --user <tên>) gh ...` |
 | 12 | Gắn tên miền riêng: Render báo `verified` nhưng `weren't able to issue a certificate` | Render xin chứng chỉ ngay khi vừa thấy bản ghi CNAME, lúc DNS chưa lan khắp nơi | Kiểm tra DNS bằng `dig` (CNAME đúng, không có AAAA hay CAA chặn) và kiểm tra thật bằng `curl`/`openssl s_client`; DNS sạch thì chỉ cần **Retry Verification**. Đổi tên miền thì sửa cả `APP_PUBLIC_URL` (link email, URL trả về sau thanh toán) và `CORS_ORIGINS` |
+| 13 | Sentry báo `PrismaClientKnownRequestError` ở `POST /api/orders` trên production, CI vẫn xanh | Câu `SELECT ... FOR SHARE` (khoá chia sẻ dòng sự kiện) chạy được trên MySQL nhưng TiDB mặc định từ chối, nên mọi lượt đặt vé lỗi; test chỉ chạy trên MySQL | Dịch vụ "tương thích MySQL" vẫn khác ở chi tiết (như #6): **bật giám sát lỗi ở production** mới thấy; đổi sang `FOR UPDATE` và thêm test quét mã nguồn chặn `FOR SHARE` quay lại |
 
 ---
 

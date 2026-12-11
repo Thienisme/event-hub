@@ -108,7 +108,7 @@ Luồng request: `routes/` gắn middleware theo thứ tự `authenticate` → `
 
 ### Huỷ sự kiện và hoàn tiền
 
-- `POST /api/events/:id/cancel` chỉ dành cho chủ sự kiện hoặc ADMIN. Transaction huỷ khoá dòng `events` bằng `FOR UPDATE`; `createOrder` khoá user trước rồi giữ `FOR SHARE` trên cùng dòng sự kiện tới commit để lượt huỷ quét đủ đơn.
+- `POST /api/events/:id/cancel` chỉ dành cho chủ sự kiện hoặc ADMIN. Transaction huỷ khoá dòng `events` bằng `FOR UPDATE`; `createOrder` khoá user trước rồi giữ `FOR UPDATE` trên cùng dòng sự kiện tới commit để lượt huỷ quét đủ đơn.
 - Huỷ đơn PENDING trả kho và lượt mã giảm giá. Huỷ đơn CONFIRMED giữ nguyên tồn kho, đặt `refundStatus: PENDING` nếu đơn có tiền, rồi báo email cho người mua và người đang giữ vé chuyển nhượng sau commit.
 - Hoàn tiền làm tay ngoài hệ thống. API refunds ghi nhận `REFUNDED`, thời điểm và người thao tác. `deleteEvent` chặn khi còn đơn `refundStatus: PENDING`.
 - Test `npm run test:cancel-event` dùng MySQL tạm có tên chứa test/tmp/temp, bật MOCK và dùng chung `MAIL_OUTBOX_DIR` với server.
@@ -208,7 +208,7 @@ Chi tiết và cách test ở `docs/PAYMENTS.md`. Những điều không đượ
 ### Giám sát lỗi (Sentry)
 
 - Render dùng `SENTRY_DSN` cho server và truyền vào bản build Vue qua `VITE_SENTRY_DSN`. Thiếu DSN thì tắt. `SENTRY_ENVIRONMENT` mặc định theo `NODE_ENV` ở server và Vite mode ở client. Release dùng `RENDER_GIT_COMMIT` khi có.
-- Tắt PII mặc định và tracing. Loại body, cookie, header xác thực, query trong URL request và breadcrumb, cùng breadcrumb console. Client loại lỗi Axios có HTTP dưới 500 và request bị huỷ. Server bỏ qua lỗi 4xx thông thường.
+- Tắt PII mặc định và tracing. Loại body, cookie, header xác thực, query trong URL request và breadcrumb, cùng breadcrumb console. Client loại lỗi Axios có HTTP dưới 500, request bị huỷ và lỗi mà mọi frame đều nằm trong extension trình duyệt (`chrome-extension://`...). Server bỏ qua lỗi 4xx thông thường.
 
 ### Xử lý lỗi
 
@@ -252,5 +252,6 @@ Bảng đầy đủ các môi trường ở `deploy/ENVIRONMENTS.md`, các bư�
 - Giữ **một web service duy nhất** (750 giờ miễn phí mỗi tháng) và image `linux/amd64`.
 - Render ngủ sau 15 phút không có request: UptimeRobot gọi `/api/health` mỗi 5 phút và báo email khi web chết; `.github/workflows/keepalive.yml` chỉ là dự phòng vì lịch của GitHub Actions hay chạy trễ hàng giờ.
 - `main` có branch protection: phải qua PR và ba check CI xanh (Server, Client, E2E). Đổi tên job trong `ci.yml` thì sửa cả tên check bắt buộc.
+- **Không dùng `FOR SHARE` / `LOCK IN SHARE MODE`:** TiDB mặc định trả lỗi cho khoá chia sẻ (MySQL ở máy và CI vẫn chạy), từng làm hỏng mọi lượt đặt vé trên production. Cần khoá dòng thì dùng `FOR UPDATE`; `test-regressions.cjs` quét `src/` để chặn.
 - **TiDB có thể tắt `CHECK` constraint**, nên lớp chống bán quá số vé ở database có thể không có tác dụng. Chạy test trên TiDB trước khi khẳng định.
 - Backup và khôi phục: `deploy/cloud/backup-db.sh`, `deploy/cloud/restore-db.sh`. Chúng đọc `server/.env.render.local` mà không `source` file đó.
