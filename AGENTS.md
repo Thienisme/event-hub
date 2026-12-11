@@ -208,7 +208,8 @@ Chi tiết và cách test ở `docs/PAYMENTS.md`. Những điều không đượ
 ### Giám sát lỗi (Sentry)
 
 - Render dùng `SENTRY_DSN` cho server và truyền vào bản build Vue qua `VITE_SENTRY_DSN`. Thiếu DSN thì tắt. `SENTRY_ENVIRONMENT` mặc định theo `NODE_ENV` ở server và Vite mode ở client. Release dùng `RENDER_GIT_COMMIT` khi có.
-- Tắt PII mặc định và tracing. Loại body, cookie, header xác thực, query trong URL request và breadcrumb, cùng breadcrumb console. Client loại lỗi Axios có HTTP dưới 500, request bị huỷ và lỗi mà mọi frame đều nằm trong extension trình duyệt (`chrome-extension://`...). Server bỏ qua lỗi 4xx thông thường.
+- Tắt PII mặc định và tracing. Loại body, cookie, header xác thực, query trong URL request và breadcrumb, cùng breadcrumb console. Client loại lỗi Axios có HTTP dưới 500, request bị huỷ và lỗi mà mọi frame đều nằm trong extension trình duyệt (`chrome-extension://`...). Server bỏ qua lỗi 4xx thông thường, thay message lỗi Prisma bằng "Lỗi Prisma" và gửi mã lỗi (`P1017`...) qua tag `prisma_code`.
+- `/api/health` thử lại khi gặp `P1017` (kết nối cũ bị TiDB đóng sau khi Render ngủ dậy); lỗi khác trả 500 ngay.
 
 ### Xử lý lỗi
 

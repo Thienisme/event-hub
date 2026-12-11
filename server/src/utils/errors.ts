@@ -1,5 +1,5 @@
 import { ErrorRequestHandler, Response } from 'express';
-import { captureError } from '../config/sentry';
+import { captureError, getPrismaErrorCode } from '../config/sentry';
 
 /**
  * Lỗi NGHIỆP VỤ: message được viết để NGƯỜI DÙNG cuối đọc
@@ -27,8 +27,9 @@ export class AppError extends Error {
  */
 const logError = (context: string, error: unknown): void => {
   const err = error instanceof Error ? error : new Error(String(error));
+  const prismaCode = getPrismaErrorCode(error);
   console.error(
-    `[${context}] ${err.name}: ${err.message}${err.stack ? `\n${err.stack}` : ''}`
+    `[${context}] ${err.name}${prismaCode ? ` (${prismaCode})` : ''}: ${err.message}${err.stack ? `\n${err.stack}` : ''}`
   );
 };
 

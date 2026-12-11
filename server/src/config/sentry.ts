@@ -89,6 +89,23 @@ export function initSentry(): void {
   isSentryEnabled = Boolean(client);
 }
 
+/**
+ * Mã lỗi Prisma (vd `P1017`: server đóng kết nối, `P1001`: không kết nối được).
+ * `scrubEvent` thay message lỗi Prisma bằng "Lỗi Prisma" để không lộ host hay
+ * tên bảng, nên gửi kèm mã này làm tag mới biết lỗi gì. Chỉ nhận đúng dạng
+ * `P` + 4 chữ số để tag không bao giờ mang dữ liệu khác.
+ */
+export function getPrismaErrorCode(error: unknown): string | undefined {
+  if (!error || typeof error !== 'object') return undefined;
+  const { code, errorCode } = error as { code?: unknown; errorCode?: unknown };
+  for (const value of [code, errorCode]) {
+    if (typeof value === 'string' && /^P\d{4}$/.test(value)) return value;
+  }
+  return undefined;
+}
+
 export function captureError(error: unknown, context?: { context: string }): void {
-  if (isSentryEnabled) Sentry.captureException(error, { tags: context });
+  if (!isSentryEnabled) return;
+  const prismaCode = getPrismaErrorCode(error);
+  Sentry.captureException(error, { tags: { ...context, ...(prismaCode && { prisma_code: prismaCode }) } });
 }
