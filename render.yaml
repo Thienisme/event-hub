@@ -33,8 +33,9 @@ services:
       # Ảnh nằm trong TiDB; Vue đã build nằm trong image duy nhất.
       - key: MAIL_DRIVER
         value: brevo
+      # Origin dựng link trong email và URL trả về sau thanh toán: dùng tên miền riêng.
       - key: APP_PUBLIC_URL
-        value: https://eventhub-v3xy.onrender.com
+        value: https://eventhub.truongvanthi3n.cv
       - key: BREVO_API_KEY
         sync: false
       - key: MAIL_FROM
@@ -62,9 +63,9 @@ services:
         value: Asia/Ho_Chi_Minh
       - key: ALLOW_SIMULATED_PAYMENT
         value: "true"
-      # Sau deploy, đổi thành URL thực tế nếu Render thêm hậu tố tên.
+      # Tên miền riêng và URL gốc của Render (vẫn truy cập được), cách nhau bằng dấu phẩy.
       - key: CORS_ORIGINS
-        value: https://eventhub-v3xy.onrender.com
+        value: https://eventhub.truongvanthi3n.cv,https://eventhub-v3xy.onrender.com
     # Không khai báo PORT: Render cấp và ứng dụng đọc process.env.PORT.
 
   # Redis chỉ nhận kết nối nội bộ từ dịch vụ cùng region.
