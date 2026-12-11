@@ -160,7 +160,7 @@ export const listEventRefunds = async (req: Request, res: Response) => {
 export const markEventRefunded = async (req: Request, res: Response) => {
   try {
     const data = await runWithDeadlockRetry(async tx => {
-      await tx.$queryRaw`SELECT id FROM events WHERE id = ${req.params.id} FOR SHARE`;
+      await tx.$queryRaw`SELECT id FROM events WHERE id = ${req.params.id} FOR UPDATE`;
       const { event } = await requireOwner(tx, req);
       const order = await tx.order.findFirst({
         where: { ...ordersOfEvent(event.id), id: req.params.orderId },

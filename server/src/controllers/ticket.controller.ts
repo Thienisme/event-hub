@@ -48,7 +48,7 @@ export const transferTicket = async (req: Request, res: Response) => {
       if (!ticket || (ticket.holderId ?? ticket.order.userId) !== userId) throw new AppError(NOT_FOUND, 404);
       // Giữ khoá sự kiện tới lúc đổi người giữ để huỷ đọc đúng người nhận email.
       const [event] = await tx.$queryRaw<Array<{ cancelledAt: Date | null }>>`
-        SELECT cancelledAt FROM events WHERE id = ${ticket.ticketType.eventId} FOR SHARE`;
+        SELECT cancelledAt FROM events WHERE id = ${ticket.ticketType.eventId} FOR UPDATE`;
       if (!event || event.cancelledAt || ticket.order.status !== 'CONFIRMED' || !ticket.qrCode) {
         throw new TransferConflict('NOT_CONFIRMED', 'Chỉ chuyển được vé của đơn đã thanh toán!');
       }

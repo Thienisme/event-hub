@@ -7,7 +7,7 @@ import { exceedsOrderTotal, normalizeOrderItems } from '../utils/validation';
 
 async function requireOwner(tx: Prisma.TransactionClient, eventId: string, req: Request, writing = false) {
   const [locked] = writing ? await tx.$queryRaw<Array<{ cancelledAt: Date | null }>>`
-    SELECT cancelledAt FROM events WHERE id = ${eventId} FOR SHARE` : [];
+    SELECT cancelledAt FROM events WHERE id = ${eventId} FOR UPDATE` : [];
   const event = await tx.event.findUnique({ where: { id: eventId }, select: { organizerId: true } });
   if (!event) throw new AppError('Không tìm thấy sự kiện!', 404);
   if (req.user!.currentRole !== 'ADMIN' &&

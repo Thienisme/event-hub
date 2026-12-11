@@ -9,6 +9,7 @@
  *   5. GET /events không giới hạn `limit`/`page`.
  *   6. `validateBody` bỏ kết quả parse: `.trim()` không có tác dụng.
  *   7. JSON sai định dạng trả về HTML thay vì JSON.
+ *   8. `FOR SHARE` làm hỏng đặt vé trên TiDB (production) dù MySQL vẫn chạy.
  *
  * Yêu cầu: server đang chạy, cùng DATABASE_URL/JWT_SECRET/REDIS_* với script này.
  * Dùng:    npm run test:regressions
@@ -310,6 +311,30 @@ async function testMalformedJson() {
   check('không lộ stack trace', !/node_modules|at .*\.js/.test(text));
 }
 
+async function testNoSharedLocks() {
+  console.log(`\n${D}8. Không dùng khoá chia sẻ (TiDB từ chối FOR SHARE)${X}`);
+  // TiDB mặc định trả lỗi cho FOR SHARE / LOCK IN SHARE MODE, còn MySQL ở CI
+  // chạy bình thường, nên chỉ quét mã nguồn mới bắt được lỗi này.
+  const fs = require('fs');
+  const offenders = [];
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (entry.name.endsWith('.ts')) {
+        fs.readFileSync(full, 'utf8').split('\n').forEach((line, i) => {
+          const code = line.replace(/\/\/.*$/, '');
+          if (/FOR\s+SHARE|LOCK\s+IN\s+SHARE\s+MODE/i.test(code)) {
+            offenders.push(`${path.relative(SERVER_DIR, full)}:${i + 1}`);
+          }
+        });
+      }
+    }
+  };
+  walk(path.join(SERVER_DIR, 'src'));
+  check('src/ không có FOR SHARE hay LOCK IN SHARE MODE ngoài comment', offenders.length === 0, offenders.join(', '));
+}
+
 async function cleanup() {
   const userIds = [organizer?.id, customer?.id].filter(Boolean);
   await prisma.order.deleteMany({ where: { userId: { in: userIds } } }).catch(() => {});
@@ -332,6 +357,7 @@ async function main() {
   await testListPaginationIsBounded();
   await testValidatedBodyIsUsed();
   await testMalformedJson();
+  await testNoSharedLocks();
 
   await cleanup();
   await prisma.$disconnect();

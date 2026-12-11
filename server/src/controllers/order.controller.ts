@@ -80,8 +80,10 @@ export const createOrder = async (req: Request, res: Response) => {
 
       // Giữ thứ tự user → sự kiện → tồn kho. Huỷ giữ FOR UPDATE trên cùng
       // sự kiện, nên chỉ quét đơn sau khi các giao dịch đặt vé trước đó commit.
+      // Dùng FOR UPDATE chứ không phải FOR SHARE: TiDB (production) mặc định
+      // từ chối FOR SHARE, làm hỏng mọi lượt đặt vé dù MySQL ở máy vẫn chạy.
       const [event] = await tx.$queryRaw<Array<{ cancelledAt: Date | null }>>`
-        SELECT cancelledAt FROM events WHERE id = ${queueTarget.eventId} FOR SHARE`;
+        SELECT cancelledAt FROM events WHERE id = ${queueTarget.eventId} FOR UPDATE`;
       if (!event) throw new AppError('Loại vé không tồn tại!');
       if (event.cancelledAt) throw new AppError('Sự kiện đã bị huỷ!', 409);
 
