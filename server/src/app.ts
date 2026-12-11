@@ -33,6 +33,7 @@ import { startRefreshTokenCleanupJob } from './jobs/refreshTokenCleanup.job';
 import { startExpireOrdersJob } from './jobs/expireOrders.job';
 import { errorMiddleware, logUnexpectedError, mapPrismaError } from './utils/errors';
 import { parseAllowedOrigins } from './utils/cors';
+import { createHostRedirect } from './utils/hostRedirect';
 import { getSentryOrigin, isSentryEnabled } from './config/sentry';
 import { assertAuthConfig } from './config/auth';
 import { apiRateLimiter } from './middlewares/rateLimit.middleware';
@@ -48,6 +49,10 @@ const PORT = process.env.PORT || 5000;
 if (process.env.TRUST_PROXY) {
   app.set('trust proxy', Number(process.env.TRUST_PROXY));
 }
+
+// Tên miền cũ chuyển 301 sang APP_PUBLIC_URL (trừ /api), xem utils/hostRedirect.ts.
+const hostRedirect = createHostRedirect(process.env.REDIRECT_HOSTS, process.env.APP_PUBLIC_URL);
+if (hostRedirect) app.use(hostRedirect);
 
 // Thêm các header bảo mật cơ bản (X-Content-Type-Options, X-Frame-Options,
 // Strict-Transport-Security...). CSP giao diện được bật theo thư mục phục vụ.

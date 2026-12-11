@@ -41,6 +41,7 @@
     "test:order": "node tests/test-order-amount.cjs",
     "test:validation": "node tests/test-validation.cjs",
     "test:cors": "node tests/test-cors.cjs",
+    "test:host-redirect": "node tests/test-host-redirect.cjs",
     "test:regressions": "node tests/test-regressions.cjs",
     "test:lifecycle": "node tests/test-order-lifecycle.cjs",
     "test:multi-type-order": "node tests/test-multi-type-order.cjs",

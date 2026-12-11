@@ -35,6 +35,7 @@ const SUITES = [
   ['test:order', 'test-order-amount.cjs'],
   ['test:validation', 'test-validation.cjs'],
   ['test:cors', 'test-cors.cjs'],
+  ['test:host-redirect', 'test-host-redirect.cjs'],
   ['test:regressions', 'test-regressions.cjs'],
   ['test:filters', 'test-event-filters.cjs'],
   ['test:lifecycle', 'test-order-lifecycle.cjs'],

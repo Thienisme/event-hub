@@ -10,7 +10,7 @@ Hướng dẫn deploy từng bước xem [`deploy/cloud/README.md`](cloud/README
 | Môi trường | Chạy ở đâu | Database | Redis | Ảnh banner | Dùng để |
 |---|---|---|---|---|---|
 | **Dev** | Máy cá nhân: `npm run dev` ở `server/` và `client/` | MySQL 8 trong Docker (`docker compose up -d`) | Redis 7 trong Docker | Thư mục `server/uploads/` | Viết code, chạy test |
-| **CI** | Máy ảo GitHub Actions, mỗi khi mở pull request | MySQL dựng tạm trong job | Redis dựng tạm | Ổ đĩa tạm | 29 bộ test tích hợp, build client, E2E Playwright trước khi merge |
+| **CI** | Máy ảo GitHub Actions, mỗi khi mở pull request | MySQL dựng tạm trong job | Redis dựng tạm | Ổ đĩa tạm | 30 bộ test tích hợp, build client, E2E Playwright trước khi merge |
 | **Production (demo)** | **Render** (free, Singapore) | **TiDB Cloud Starter**, database `eventhub` | **Render Key Value** (free) | Trong database, bảng `stored_files` | Web public 24/7 |
 
 > Vì sao ảnh nằm trong database: ổ đĩa của Render free bị xoá mỗi lần deploy hoặc ngủ. Ảnh đã nén WEBP
@@ -47,6 +47,7 @@ Service `eventhub` → **Environment**. 🔒 là bí mật: chỉ nằm trên Re
 | `TZ` | `Asia/Ho_Chi_Minh` | `render.yaml` |
 | `ALLOW_SIMULATED_PAYMENT` | `true` (bật thanh toán giả lập cho demo) | `render.yaml` |
 | `CORS_ORIGINS` | `https://eventhub.truongvanthi3n.cv,https://eventhub-v3xy.onrender.com` (danh sách cách nhau bằng dấu phẩy) | `render.yaml` |
+| `REDIRECT_HOSTS` | `eventhub-v3xy.onrender.com`: trang giao diện ở host này chuyển 301 sang `APP_PUBLIC_URL`, trừ `/api` (IPN thanh toán, UptimeRobot, keepalive). Để trống là tắt; **bỏ tên miền riêng thì xoá biến này trước**, nếu không link Render sẽ dẫn tới domain chết | `render.yaml` |
 | `MAIL_DRIVER` | `brevo` trên Render, mặc định `log` ở dev/CI | `render.yaml` |
 | `APP_PUBLIC_URL` | `https://eventhub.truongvanthi3n.cv`; mặc định `http://localhost:5173` | `render.yaml`, sửa nếu tên miền thay đổi |
 | `BREVO_API_KEY` 🔒 | API key Brevo | Tự đặt (`sync: false`) |

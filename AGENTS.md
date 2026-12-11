@@ -183,7 +183,7 @@ Chi tiết và cách test ở `docs/PAYMENTS.md`. Những điều không đượ
 ### Email và token dùng một lần
 
 - `MAIL_DRIVER=log` mặc định: ghi JSON vào `MAIL_OUTBOX_DIR` nếu có, nếu không chỉ log tiêu đề và người nhận. Thư mục outbox chứa token thật, không phục vụ public. `MAIL_DRIVER=brevo` cần `BREVO_API_KEY` và `MAIL_FROM` dạng `Tên <email>`; fetch timeout 10 giây, không thêm thư viện.
-- `APP_PUBLIC_URL` là origin giao diện dùng dựng link (mặc định `http://localhost:5173`). Escape mọi giá trị chèn vào HTML email. `sendMail` ném lỗi; `sendMailSafe` chỉ log lỗi, không làm hỏng đăng ký hay yêu cầu quên mật khẩu.
+- `APP_PUBLIC_URL` là origin giao diện dùng dựng link (mặc định `http://localhost:5173`). `REDIRECT_HOSTS` (production: URL gốc của Render) chuyển 301 trang giao diện sang origin này, **không bao giờ chuyển `/api`** vì IPN thanh toán không đi theo 301 (`utils/hostRedirect.ts`, `tests/test-host-redirect.cjs`). Escape mọi giá trị chèn vào HTML email. `sendMail` ném lỗi; `sendMailSafe` chỉ log lỗi, không làm hỏng đăng ký hay yêu cầu quên mật khẩu.
 - Hai bảng token chỉ lưu SHA-256, hạn reset 30 phút, xác minh 24 giờ. Chiếm token bằng `updateMany` có điều kiện chưa dùng/chưa hết hạn trong cùng transaction với cập nhật user. Reset tăng `tokenVersion`, vô hiệu mọi token reset còn lại và gọi `invalidateUserState` sau commit; không cấp JWT mới.
 - Quên mật khẩu trả cùng thông báo cho email tồn tại/không tồn tại; giới hạn 5/15 phút riêng theo IP và email. Gửi lại xác minh cần đăng nhập, giới hạn 3/15 phút theo user. Chưa xác minh không bị chặn tính năng.
 - `test-password-reset.cjs` cần server và script dùng chung `MAIL_OUTBOX_DIR`, driver `log`, database tạm; thêm trong `test:all`. Không chạy trên database thật.
