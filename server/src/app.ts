@@ -31,7 +31,7 @@ import { UPLOAD_DIR, STORAGE_DRIVER, ensureUploadDir, readStoredImage } from './
 import { startEventReminderJob } from './jobs/eventReminder.job';
 import { startRefreshTokenCleanupJob } from './jobs/refreshTokenCleanup.job';
 import { startExpireOrdersJob } from './jobs/expireOrders.job';
-import { errorMiddleware, logUnexpectedError, mapPrismaError } from './utils/errors';
+import { errorMiddleware, isClientAbort, logUnexpectedError, mapPrismaError } from './utils/errors';
 import { parseAllowedOrigins } from './utils/cors';
 import { createHostRedirect } from './utils/hostRedirect';
 import { getPrismaErrorCode, getSentryOrigin, isSentryEnabled } from './config/sentry';
@@ -228,7 +228,8 @@ if (clientDir) {
     if (/^\/(api|uploads)(\/|$)/i.test(req.path)) { next(); return; }
     res.setHeader('Cache-Control', 'no-cache');
     res.sendFile(path.join(clientDir, 'index.html'), (error) => {
-      if (error) next(error);
+      // Khách huỷ tải trang giữa chừng: kết nối đã đóng, không có gì để báo.
+      if (error && !isClientAbort(error)) next(error);
     });
   });
 }
@@ -238,7 +239,7 @@ if (isSentryEnabled) {
   Sentry.setupExpressErrorHandler(app, {
     shouldHandleError(error) {
       const status = Number(error.status ?? error.statusCode ?? 500);
-      return status >= 500 && !mapPrismaError(error);
+      return status >= 500 && !mapPrismaError(error) && !isClientAbort(error);
     },
   });
 }

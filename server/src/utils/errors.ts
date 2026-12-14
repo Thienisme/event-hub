@@ -171,7 +171,22 @@ export const handleControllerError = (
  * Thiếu middleware này thì Express trả về trang HTML mặc định, và ngoài production
  * trang đó chứa cả stack trace.
  */
+/**
+ * Người dùng đóng tab, mất mạng hoặc trình duyệt huỷ request giữa chừng (lỗi
+ * "Request aborted" khi gửi file, `request.aborted` khi đọc body). Không phải
+ * lỗi của server: không báo Sentry, không cố trả response vì kết nối đã đóng.
+ */
+export const isClientAbort = (error: unknown): boolean => {
+  const { code, type } = (error ?? {}) as { code?: string; type?: string };
+  return type === 'request.aborted' || code === 'ECONNABORTED' || code === 'ECONNRESET' || code === 'EPIPE';
+};
+
 export const errorMiddleware: ErrorRequestHandler = (error, _req, res, next) => {
+  if (isClientAbort(error)) {
+    if (!res.headersSent) res.end();
+    return;
+  }
+
   if (res.headersSent) {
     return next(error);
   }
