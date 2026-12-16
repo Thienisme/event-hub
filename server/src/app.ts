@@ -229,6 +229,9 @@ if (clientDir) {
   }));
   app.get('*', (req, res, next) => {
     if (/^\/(api|uploads)(\/|$)/i.test(req.path)) { next(); return; }
+    // File JS/CSS cũ đã bị xoá sau deploy: trả 404 thật thay vì index.html. Nếu trả HTML với
+    // mã 200, trình duyệt báo lỗi MIME khó hiểu và client không biết là file đã đổi tên.
+    if (/^\/assets\//i.test(req.path)) { res.status(404).end(); return; }
     res.setHeader('Cache-Control', 'no-cache');
     res.sendFile(path.join(clientDir, 'index.html'), (error) => {
       // Khách huỷ tải trang giữa chừng: kết nối đã đóng, không có gì để báo.

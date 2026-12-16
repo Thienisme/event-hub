@@ -70,6 +70,22 @@ authStore.ensureProfile();
 
 app.mount('#app');
 
+// Sau mỗi deploy, Vite đổi tên các file JS (hash mới) và file cũ bị xoá. Tab mở từ trước
+// bấm sang trang chưa tải sẽ lỗi "Failed to fetch dynamically imported module".
+// Khi đó tải hẳn trang đích để lấy index.html mới. Nhớ thời điểm để không lặp vô hạn nếu
+// lỗi do mạng hoặc server thật sự hỏng (lần thứ hai lỗi vẫn được ném ra, Sentry ghi nhận).
+const CHUNK_RELOAD_KEY = 'eh_chunk_reload_at';
+const isChunkLoadError = (error: unknown) =>
+  error instanceof Error
+  && /dynamically imported module|Importing a module script failed|error loading dynamically imported module/i.test(error.message);
+router.onError((error, to) => {
+  if (!isChunkLoadError(error)) return;
+  const last = Number(sessionStorage.getItem(CHUNK_RELOAD_KEY) || 0);
+  if (Date.now() - last < 10_000) return;
+  sessionStorage.setItem(CHUNK_RELOAD_KEY, String(Date.now()));
+  window.location.assign(to.fullPath);
+});
+
 // Thống kê truy cập, tải sau khi giao diện đã hiện (xem utils/analytics.ts).
 loadCloudflareAnalytics(import.meta.env.VITE_CF_BEACON_TOKEN);
 
