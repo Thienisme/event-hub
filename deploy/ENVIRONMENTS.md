@@ -42,6 +42,7 @@ Service `eventhub` → **Environment**. 🔒 là bí mật: chỉ nằm trên Re
 | `STORAGE_DRIVER` | `db` | `render.yaml` |
 | `SERVE_CLIENT_DIR` | `/app/public` | `render.yaml` |
 | `SENTRY_DSN` | DSN dùng chung cho server và bản build Vue. Để trống thì tắt Sentry | Tự đặt (`sync: false`) |
+| `CF_BEACON_TOKEN` | Token Cloudflare Web Analytics (dash.cloudflare.com → Web Analytics). Dùng lúc build Vue và để server mở CSP. Không bí mật (nằm công khai trong trang). Để trống thì không đếm lượt truy cập | Tự đặt (`sync: false`) |
 | `NODE_ENV` | `production` | `render.yaml` |
 | `TRUST_PROXY` | `1` (sau proxy của Render) | `render.yaml` |
 | `TZ` | `Asia/Ho_Chi_Minh` | `render.yaml` |

@@ -58,6 +58,9 @@ if (hostRedirect) app.use(hostRedirect);
 // Strict-Transport-Security...). CSP giao diện được bật theo thư mục phục vụ.
 const clientDir = process.env.SERVE_CLIENT_DIR ? path.resolve(process.env.SERVE_CLIENT_DIR) : null;
 const sentryOrigin = clientDir ? getSentryOrigin() : undefined;
+// Cloudflare Web Analytics: tải script beacon và gửi số liệu về cloudflareinsights.com.
+// Cùng biến CF_BEACON_TOKEN dùng lúc build giao diện (Dockerfile), trống thì không mở CSP.
+const cfAnalytics = Boolean(clientDir && process.env.CF_BEACON_TOKEN?.trim());
 // Cho phép banner HTTPS và Google Fonts khi Node phục vụ giao diện.
 app.use(helmet(clientDir ? {
   contentSecurityPolicy: { directives: {
@@ -66,8 +69,8 @@ app.use(helmet(clientDir ? {
     styleSrc: ["'self'", "'unsafe-inline'", 'https:'],
     // 'wasm-unsafe-eval': trang soát vé biên dịch bộ giải mã QR dạng WebAssembly.
     // Chỉ mở biên dịch WASM, không mở eval() cho JavaScript.
-    scriptSrc: ["'self'", "'wasm-unsafe-eval'"],
-    connectSrc: ["'self'", ...(sentryOrigin ? [sentryOrigin] : [])],
+    scriptSrc: ["'self'", "'wasm-unsafe-eval'", ...(cfAnalytics ? ['https://static.cloudflareinsights.com'] : [])],
+    connectSrc: ["'self'", ...(sentryOrigin ? [sentryOrigin] : []), ...(cfAnalytics ? ['https://cloudflareinsights.com'] : [])],
   } },
 } : {}));
 

@@ -13,6 +13,7 @@ import {
   setPermissionChangedHandler,
   setTokenRefreshedHandler,
 } from './api/session';
+import { loadCloudflareAnalytics } from './utils/analytics';
 
 const app = createApp(App);
 const pinia = createPinia();
@@ -68,6 +69,9 @@ setPermissionChangedHandler(() => {
 authStore.ensureProfile();
 
 app.mount('#app');
+
+// Thống kê truy cập, tải sau khi giao diện đã hiện (xem utils/analytics.ts).
+loadCloudflareAnalytics(import.meta.env.VITE_CF_BEACON_TOKEN);
 
 // Sentry tải sau khi giao diện đã hiện, để không làm chậm lần mở trang đầu.
 const dsn = import.meta.env.VITE_SENTRY_DSN;
