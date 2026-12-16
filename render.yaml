@@ -22,6 +22,9 @@ services:
       # để trống thì tắt Sentry
       - key: SENTRY_DSN
         sync: false
+      # token Cloudflare Web Analytics, để trống thì không đếm lượt truy cập
+      - key: CF_BEACON_TOKEN
+        sync: false
       - key: JWT_SECRET
         generateValue: true
       # Render tự nối URL Redis nội bộ, không cần chép mật khẩu.

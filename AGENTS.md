@@ -211,6 +211,11 @@ Chi tiết và cách test ở `docs/PAYMENTS.md`. Những điều không đượ
 - Tắt PII mặc định và tracing. Loại body, cookie, header xác thực, query trong URL request và breadcrumb, cùng breadcrumb console. Client loại lỗi Axios có HTTP dưới 500, request bị huỷ và lỗi mà mọi frame đều nằm trong extension trình duyệt (`chrome-extension://`...). Server bỏ qua lỗi 4xx thông thường và request bị khách huỷ giữa chừng (`isClientAbort`: `ECONNABORTED` "Request aborted" khi gửi file, `request.aborted` khi đọc body), thay message lỗi Prisma bằng "Lỗi Prisma" và gửi mã lỗi (`P1017`...) qua tag `prisma_code`.
 - `/api/health` thử lại khi gặp `P1017` (kết nối cũ bị TiDB đóng sau khi Render ngủ dậy); lỗi khác trả 500 ngay.
 
+### Thống kê truy cập (Cloudflare Web Analytics)
+
+- `client/src/utils/analytics.ts` chèn script beacon sau `app.mount` khi bản build có `VITE_CF_BEACON_TOKEN` (32 ký tự hex). Không cookie, tự theo dõi đổi trang SPA. Dev và CI không có token nên không gửi số liệu.
+- Render đặt `CF_BEACON_TOKEN`: Dockerfile truyền vào bản build, server dùng cùng biến để thêm `static.cloudflareinsights.com` (script-src) và `cloudflareinsights.com` (connect-src) vào CSP. Đổi tên miền thì thêm site mới trên Cloudflare.
+
 ### Xử lý lỗi
 
 - Controller bọc `try/catch` và gọi `handleControllerError`. **Handler async bắt buộc phải tự bắt lỗi:** Express 4 không bắt được promise bị reject và tiến trình Node sẽ thoát.
