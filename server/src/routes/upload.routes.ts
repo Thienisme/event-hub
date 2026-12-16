@@ -1,6 +1,6 @@
 import { Router } from 'express';
-import { parseImageUpload, uploadImage } from '../controllers/upload.controller';
-import { authenticate, authorize } from '../middlewares/auth.middleware';
+import { checkEventUploadPermission, parseImageUpload, uploadImage } from '../controllers/upload.controller';
+import { authenticate } from '../middlewares/auth.middleware';
 import { uploadRateLimiter } from '../middlewares/rateLimit.middleware';
 
 const router = Router();
@@ -10,7 +10,7 @@ const router = Router();
 router.post(
   '/',
   authenticate,
-  authorize('ORGANIZER', 'ADMIN'),
+  checkEventUploadPermission,
   uploadRateLimiter,
   parseImageUpload,
   uploadImage

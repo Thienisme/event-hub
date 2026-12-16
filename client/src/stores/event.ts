@@ -41,6 +41,8 @@ export interface EventItem {
   cancelledAt: string | null;
   cancelReason: string | null;
   organizerId: string;
+  organizationId?: string;
+  organization?: { id: string; name: string };
   organizer?: EventOrganizer;
   ticketTypes?: TicketType[];
 }

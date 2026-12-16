@@ -63,21 +63,27 @@ const router = createRouter({
       meta: { requiresAuth: true },
     },
     {
-      // Bảng điều khiển bán vé (ORGANIZER / ADMIN); ?eventId=&days= nằm trên URL
+      // Bảng điều khiển bán vé; bộ lọc nằm trên URL
       path: '/my-events/dashboard',
       name: 'SalesDashboard',
       component: () => import('@/views/SalesDashboardView.vue'),
       meta: { requiresAuth: true, organizerOnly: true, title: 'Bảng điều khiển bán vé' },
     },
     {
-      // Quản lý sự kiện của bản thân (ORGANIZER / ADMIN)
+      // Quản lý sự kiện của các nhóm mình tham gia
       path: '/my-events',
       name: 'MyEvents',
       component: () => import('@/views/ManageEventsView.vue'),
       meta: { requiresAuth: true, organizerOnly: true },
     },
     {
-      // Soát vé: nhà tổ chức của sự kiện, ADMIN hoặc nhân viên được gán (mọi role).
+      path: '/organizations',
+      name: 'Organizations',
+      component: () => import('@/views/OrganizationsView.vue'),
+      meta: { requiresAuth: true, organizerOnly: true, title: 'Nhóm của tôi' },
+    },
+    {
+      // Soát vé: thành viên có quyền, ADMIN hoặc nhân viên được gán (mọi role).
       // Không dùng organizerOnly; server kiểm quyền theo từng sự kiện.
       path: '/my-events/:id/check-in',
       name: 'CheckIn',
@@ -85,14 +91,14 @@ const router = createRouter({
       meta: { requiresAuth: true },
     },
     {
-      // Nhân viên soát vé của một sự kiện (ORGANIZER / ADMIN)
+      // Quản lý nhân viên soát vé của một sự kiện
       path: '/my-events/:id/staff',
       name: 'EventStaff',
       component: () => import('@/views/EventStaffView.vue'),
       meta: { requiresAuth: true, organizerOnly: true },
     },
     {
-      // Khách tham dự của một sự kiện (ORGANIZER / ADMIN)
+      // Khách tham dự của một sự kiện
       path: '/my-events/:id/attendees',
       name: 'EventAttendees',
       component: () => import('@/views/EventAttendeesView.vue'),
@@ -112,7 +118,7 @@ const router = createRouter({
       meta: { requiresAuth: true, title: 'Soát vé' },
     },
     {
-      // Quản lý mã giảm giá của một sự kiện (ORGANIZER / ADMIN)
+      // Quản lý mã giảm giá của một sự kiện
       path: '/my-events/:id/promo-codes',
       name: 'PromoCodes',
       component: () => import('@/views/PromoCodesView.vue'),
@@ -207,8 +213,8 @@ router.beforeEach(async (to) => {
     return { name: 'Home' };
   }
 
-  // Route yêu cầu quyền organizer/admin
-  if (to.meta.organizerOnly && authStore.isAuthenticated && !authStore.isOrganizer) {
+  // Route quản lý dành cho nhà tổ chức hoặc thành viên nhóm
+  if (to.meta.organizerOnly && authStore.isAuthenticated && !authStore.isOrganizer && !authStore.hasOrganizations) {
     return { name: 'Home' };
   }
 

@@ -8,6 +8,7 @@ const { randomUUID } = require('node:crypto');
 const { PrismaClient, EventCategory } = require('@prisma/client');
 const Redis = require('ioredis');
 const prisma = new PrismaClient();
+const groups = require('./organization-fixtures.cjs').organizationFixtures(prisma);
 const options = { lazyConnect: true, enableOfflineQueue: false, maxRetriesPerRequest: 1,
   connectTimeout: 1000, commandTimeout: 1000, retryStrategy: () => null };
 const redis = process.env.REDIS_URL ? new Redis(process.env.REDIS_URL, options)
@@ -39,6 +40,7 @@ async function main() {
     const event = await prisma.event.create({ data: {
       slug: `discovery-${tag}-${stamp}`, title: `Thử discovery ${tag}`, category,
       location: 'Hà Nội', bannerUrl: '/uploads/discovery.webp', organizerId: owner.id,
+      organizationId: await groups.idFor(owner.id),
       startTime: new Date(now + start), endTime: new Date(now + end),
       ticketTypes: { create: { name: 'Vé thử', price: 100000, totalQuantity: 10, availableQuantity } },
     } });
@@ -85,6 +87,7 @@ async function main() {
 main().catch(error => { console.error(error); process.exitCode = 1; }).finally(async () => {
   try {
     await prisma.event.deleteMany({ where: { id: { in: ids } } });
+    await groups.cleanup();
     if (owner) await prisma.user.delete({ where: { id: owner.id } });
     await invalidate();
   } catch (error) {

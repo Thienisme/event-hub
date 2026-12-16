@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
 import apiClient from '../api/axios';
+import type { OrgRole } from '@/utils/orgRoles';
 
 export interface ManagedTicketType {
   id: string;
@@ -25,6 +26,9 @@ export interface ManagedEvent {
   createdAt: string;
   ticketTypes: ManagedTicketType[];
   organizer?: { id: string; fullName: string; email: string };
+  organization: { id: string; name: string };
+  myRole: OrgRole;
+  permissions: string[];
 }
 
 export interface OrganizerStats {
@@ -43,10 +47,10 @@ interface MyEventsResponse {
 }
 
 /**
- * Store "sự kiện của tôi" (cho ORGANIZER / ADMIN).
+ * Store "sự kiện của tôi" theo các nhóm đang tham gia.
  *
  * Tách riêng khỏi store event của trang công khai vì:
- * - dữ liệu khác nhau (có thống kê bán hàng, lọc theo chính mình);
+ * - dữ liệu khác nhau (có thống kê bán hàng, lọc theo nhóm);
  * - store công khai bị ghi đè bởi mọi lần xem trang chi tiết sự kiện.
  */
 export const useManageStore = defineStore('manage', () => {
@@ -62,6 +66,7 @@ export const useManageStore = defineStore('manage', () => {
   const totalPages = ref(1);
   const total = ref(0);
   const search = ref('');
+  const organizationId = ref('');
 
   let activeRequests = 0;
   const beginRequest = () => {
@@ -85,6 +90,7 @@ export const useManageStore = defineStore('manage', () => {
           page: page.value,
           limit: limit.value,
           search: search.value.trim(),
+          organizationId: organizationId.value || undefined,
         },
         signal,
       });
@@ -140,6 +146,7 @@ export const useManageStore = defineStore('manage', () => {
     totalPages,
     total,
     search,
+    organizationId,
     fetchMyEvents,
     fetchStats,
     reload,

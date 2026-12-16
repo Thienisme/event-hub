@@ -45,6 +45,7 @@ const SUITES = [
   ['test:staff', 'test-event-staff.cjs'],
   ['test:attendees', 'test-attendees.cjs'],
   ['test:cancel-event', 'test-cancel-event.cjs'],
+  ['test:organizations', 'test-organizations.cjs'],
   ['test:dashboard', 'test-dashboard.cjs'],
   ['test:upload', 'test-upload.cjs'],
   ['test:profile', 'test-profile.cjs'],
@@ -83,13 +84,13 @@ async function rateLimitState() {
 }
 
 /** Chờ tới khi server reset hạn mức (hoặc hết giờ chờ tối đa). */
-async function waitForQuota() {
+async function waitForQuota(minimum = MIN_QUOTA_PER_SUITE) {
   const state = await rateLimitState();
   if (!state) return;
 
   // Chờ cả khi CÒN ÍT chứ không chỉ khi về 0: bộ test kế tiếp có thể cần vài
   // chục request (test:upload ~45), chạy giữa chừng thì nhận 429 và fail oan.
-  if (state.remaining >= MIN_QUOTA_PER_SUITE) return;
+  if (state.remaining >= minimum) return;
 
   // `RateLimit-Reset` là số giây còn lại của cửa sổ hiện tại.
   const waitMs = Math.min(Math.max(state.reset, 1), 70) * 1000;
@@ -125,7 +126,7 @@ async function main() {
     console.log(`\n${D}──────── ${name} ────────${X}`);
     const code = await run(script);
     if (code !== 0) failed.push(name);
-    await waitForQuota();
+    await waitForQuota(name === 'test:organizations' ? 99 : MIN_QUOTA_PER_SUITE);
   }
 
   console.log(`\n${D}======== Kết quả tổng ========${X}`);

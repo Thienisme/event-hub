@@ -1,5 +1,8 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { fetchOrganizations, type Organization } from '@/api/organizations';
+import { useAuthStore } from '@/stores/auth';
+import { useToastStore } from '@/stores/toast';
 import { useRoute, useRouter } from 'vue-router';
 import { ArrowLeft, BarChart3, CalendarClock, ChevronDown, ScanLine, ShoppingBag, Ticket, Wallet } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
@@ -17,11 +20,27 @@ import { formatDateTime, formatPrice } from '@/utils/format';
 /**
  * Bảng điều khiển bán vé: chỉ số theo khoảng ngày kèm so sánh kỳ trước,
  * doanh thu theo ngày, doanh thu theo danh mục, loại vé bán chạy và tỉ lệ vào cổng.
- * Bộ lọc (sự kiện, khoảng ngày) nằm trên URL để F5 hay gửi link vẫn giữ nguyên lựa chọn.
+ * Bộ lọc (nhóm, sự kiện, khoảng ngày) nằm trên URL để F5 hay gửi link vẫn giữ nguyên lựa chọn.
  */
 const route = useRoute();
 const router = useRouter();
 const store = useDashboardStore();
+const auth = useAuthStore();
+const toast = useToastStore();
+const organizations = ref<Organization[]>([]);
+const request = new AbortController();
+const dashboardGroups = computed(() => organizations.value.filter(org => org.permissions.includes('dashboard.view')));
+const canCreate = computed(() => auth.isOrganizer || organizations.value.some(org => org.permissions.includes('event.create')));
+const organizationId = computed(() => typeof route.query.organizationId === 'string' ? route.query.organizationId : null);
+
+onMounted(async () => {
+  try {
+    organizations.value = await fetchOrganizations(request.signal);
+  } catch {
+    if (!request.signal.aborted) toast.error('Không tải được danh sách nhóm.');
+  }
+});
+onUnmounted(() => request.abort());
 
 const eventId = computed(() => (typeof route.query.eventId === 'string' && route.query.eventId ? route.query.eventId : null));
 const days = computed<DashboardRange>(() => {
@@ -29,13 +48,16 @@ const days = computed<DashboardRange>(() => {
   return (DASHBOARD_RANGES as number[]).includes(value) ? (value as DashboardRange) : 30;
 });
 
-watch([eventId, days], ([id, range]) => {
-  void store.fetchDashboard({ eventId: id, days: range });
-}, { immediate: true });
+const loadDashboard = () => store.fetchDashboard({ eventId: eventId.value, days: days.value, organizationId: organizationId.value });
+watch([eventId, days, organizationId], loadDashboard, { immediate: true });
 
 const setQuery = (patch: Record<string, string | undefined>) => {
   void router.replace({ query: { ...route.query, ...patch } });
 };
+const selectedOrganization = computed({
+  get: () => organizationId.value ?? '',
+  set: (value: string) => setQuery({ organizationId: value || undefined, eventId: undefined }),
+});
 // v-model của ô chọn sự kiện: '' = tất cả sự kiện.
 const selectedEvent = computed({
   get: () => eventId.value ?? '',
@@ -106,10 +128,17 @@ const sparkline = computed(() => {
           <p class="text-sm text-muted-foreground">Chỉ tính đơn đã thanh toán; doanh thu đã trừ giảm giá.</p>
         </div>
 
-        <div class="flex flex-col gap-3 sm:flex-row sm:items-end">
+        <div class="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
+          <div v-if="dashboardGroups.length >= 2" class="space-y-1.5 sm:w-48">
+            <Label for="dashboard-organization">Nhóm tổ chức</Label>
+            <NativeSelect id="dashboard-organization" v-model="selectedOrganization" class="w-full">
+              <NativeSelectOption value="">Tất cả nhóm</NativeSelectOption>
+              <NativeSelectOption v-for="org in dashboardGroups" :key="org.id" :value="org.id">{{ org.name }}</NativeSelectOption>
+            </NativeSelect>
+          </div>
           <div class="space-y-1.5 sm:w-72">
             <Label for="dashboard-event">Sự kiện</Label>
-            <NativeSelect id="dashboard-event" v-model="selectedEvent" class="w-full">
+            <NativeSelect id="dashboard-event" v-model="selectedEvent" class="w-full" :disabled="store.loading">
               <NativeSelectOption value="">Tất cả sự kiện</NativeSelectOption>
               <NativeSelectOption v-for="event in data?.events ?? []" :key="event.id" :value="event.id">{{ event.title }}</NativeSelectOption>
             </NativeSelect>
@@ -134,10 +163,9 @@ const sparkline = computed(() => {
         :error="store.errorMessage"
         :empty="noEvents"
         empty-title="Bạn chưa có sự kiện nào"
-        empty-description="Tạo sự kiện và mở bán vé, số liệu sẽ hiện ở đây."
-        empty-action-label="Tạo sự kiện"
+        :empty-action-label="canCreate ? 'Tạo sự kiện' : ''"
         @empty-action="router.push({ name: 'CreateEvent' })"
-        @retry="store.fetchDashboard({ eventId, days })"
+        @retry="loadDashboard"
       >
         <div v-if="data && summary" class="space-y-6" :aria-busy="store.loading">
           <!-- Hàng 4 chỉ số chính theo khoảng ngày đang chọn, kèm số liệu toàn thời gian -->

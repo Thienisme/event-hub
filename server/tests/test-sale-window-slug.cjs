@@ -5,7 +5,7 @@ const bcrypt = require('bcryptjs');
 const prisma = new PrismaClient();
 const API = process.env.BASE_URL || 'http://localhost:5000/api';
 const stamp = `${Date.now()}-${process.pid}`;
-let user, eventId;
+let user, eventId, organizationId;
 async function request(endpoint, method = 'GET', body, token) {
   const response = await fetch(`${API}${endpoint}`, {
     method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
@@ -36,6 +36,7 @@ async function main() {
   assert.equal(created.status, 201, JSON.stringify(created.body));
   const event = created.body.event;
   eventId = event.id;
+  organizationId = event.organizationId;
   assert.match(event.slug, /^hoi-thao-da-nang-[a-z0-9]{6}$/);
   for (const [name, message] of [['Chưa mở', 'Loại vé này chưa mở bán!'], ['Đã ngừng', 'Loại vé này đã ngừng bán!']]) {
     const ticket = event.ticketTypes.find(t => t.name === name);
@@ -73,6 +74,7 @@ main().catch(error => { console.error(error); process.exitCode = 1; }).finally(a
   try {
     if (user) await prisma.order.deleteMany({ where: { userId: user.id } });
     if (eventId) await prisma.event.delete({ where: { id: eventId } });
+    if (organizationId) await prisma.organization.delete({ where: { id: organizationId } });
     if (user) await prisma.user.delete({ where: { id: user.id } });
   } finally { await prisma.$disconnect(); }
 });

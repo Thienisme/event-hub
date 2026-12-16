@@ -4,6 +4,7 @@ const { PrismaClient } = require('@prisma/client');
 const bcrypt = require('bcryptjs');
 const assert = require('node:assert/strict');
 const prisma = new PrismaClient();
+const groups = require('./organization-fixtures.cjs').organizationFixtures(prisma);
 const API = process.env.BASE_URL || 'http://localhost:5000/api';
 const prefix = `FILTERS-${Date.now()}-${process.pid}`;
 const categories = ['MUSIC', 'SPORTS', 'CONFERENCE', 'WORKSHOP', 'THEATER', 'EXHIBITION', 'FESTIVAL', 'FOOD', 'OTHER'];
@@ -38,6 +39,7 @@ async function main() {
     await prisma.event.create({ data: {
       slug: `su-kien-${require('crypto').randomUUID()}`,
       title: `${prefix}-${category}`, category, organizerId: user.id,
+      organizationId: await groups.idFor(user.id),
       location: i % 2 === 0 ? 'Nhà hát Hà Nội' : 'Sân vận động Đà Nẵng',
       startTime: new Date(i === 0 ? `${day}T23:59:59.999+07:00` : i === 1 ? `${year}-06-16T00:00:00+07:00` : startTime),
       endTime: new Date(endTime),
@@ -93,6 +95,7 @@ main().catch(error => { console.error(error); process.exitCode = 1; }).finally(a
   try {
     if (user) {
       await prisma.event.deleteMany({ where: { organizerId: user.id, title: { startsWith: prefix } } });
+      await groups.cleanup();
       await prisma.user.delete({ where: { id: user.id } });
     }
   } finally { await prisma.$disconnect(); }

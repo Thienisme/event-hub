@@ -1,3 +1,4 @@
+import { loadEventWithPermission } from '../utils/orgPermissions';
 import { Prisma } from '@prisma/client';
 import { Request, Response } from 'express';
 import prisma from '../utils/prisma';
@@ -13,20 +14,6 @@ const csvDate = new Intl.DateTimeFormat('en-GB', {
 const csvTime = new Intl.DateTimeFormat('en-GB', {
   timeZone: VIETNAM_TIME_ZONE, hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
 });
-
-async function requireOwner(tx: Prisma.TransactionClient, req: Request) {
-  const event = await tx.event.findUnique({
-    where: { id: req.params.id },
-    select: { id: true, title: true, slug: true, startTime: true, cancelledAt: true, cancelReason: true, organizerId: true },
-  });
-  if (!event) throw new AppError('Không tìm thấy sự kiện!', 404);
-  if (req.user!.currentRole !== 'ADMIN' &&
-      (req.user!.currentRole !== 'ORGANIZER' || event.organizerId !== req.user!.userId)) {
-    throw new AppError('Bạn không có quyền quản lý khách tham dự của sự kiện này!', 403);
-  }
-  const { id, title, slug, startTime, cancelledAt, cancelReason } = event;
-  return { id, title, slug, startTime, cancelledAt, cancelReason };
-}
 
 function confirmedTickets(eventId: string): Prisma.TicketWhereInput {
   return { ticketType: { eventId }, order: { status: 'CONFIRMED' } };
@@ -65,10 +52,11 @@ async function loadAttendees(eventId: string) {
 
 export const listAttendees = async (req: Request, res: Response) => {
   try {
-    const event = await requireOwner(prisma, req);
+    const event = await loadEventWithPermission(req, req.params.id, 'attendee.view');
     const attendees = await loadAttendees(event.id);
     const checkedIn = attendees.filter((ticket) => ticket.checkedInAt !== null).length;
-    return res.json({ event, total: attendees.length, checkedIn, attendees });
+    const { id, title, slug, startTime, cancelledAt, cancelReason } = event;
+    return res.json({ event: { id, title, slug, startTime, cancelledAt, cancelReason }, total: attendees.length, checkedIn, attendees });
   } catch (error) {
     return handleControllerError(res, 'listAttendees', error);
   }
@@ -76,7 +64,7 @@ export const listAttendees = async (req: Request, res: Response) => {
 
 export const exportAttendees = async (req: Request, res: Response) => {
   try {
-    const event = await requireOwner(prisma, req);
+    const event = await loadEventWithPermission(req, req.params.id, 'attendee.view');
     const attendees = await loadAttendees(event.id);
     const header = ['Mã vé', 'Loại vé', 'Người giữ vé', 'Email người giữ', 'Người mua', 'Email người mua',
       'Mã đơn', 'Ngày mua', 'Đã vào cổng', 'Giờ vào cổng'];
@@ -104,7 +92,7 @@ function recentBroadcasts(eventId: string): Prisma.EventBroadcastWhereInput {
 
 export const listBroadcasts = async (req: Request, res: Response) => {
   try {
-    const event = await requireOwner(prisma, req);
+    const event = await loadEventWithPermission(req, req.params.id, 'attendee.view');
     const [rows, used] = await prisma.$transaction([
       prisma.eventBroadcast.findMany({
         where: { eventId: event.id },
@@ -132,7 +120,7 @@ export const createBroadcast = async (req: Request, res: Response) => {
     const { event, recipients, broadcast } = await prisma.$transaction(async (tx) => {
       // Khoá trước khi đọc để các lượt gửi đồng thời không cùng chiếm một lượt.
       await tx.$queryRaw`SELECT id FROM events WHERE id = ${req.params.id} FOR UPDATE`;
-      const event = await requireOwner(tx, req);
+      const event = await loadEventWithPermission(req, req.params.id, 'attendee.broadcast', tx);
       const used = await tx.eventBroadcast.count({ where: recentBroadcasts(event.id) });
       if (used >= BROADCAST_LIMIT) {
         throw new AppError('Mỗi sự kiện chỉ gửi tối đa 3 email trong 24 giờ!', 409);

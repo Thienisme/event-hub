@@ -80,7 +80,7 @@ export const useDashboardStore = defineStore('dashboard', () => {
   const errorMessage = ref('');
   let controller: AbortController | null = null;
 
-  async function fetchDashboard(params: { eventId: string | null; days: DashboardRange }) {
+  async function fetchDashboard(params: { eventId: string | null; days: DashboardRange; organizationId?: string | null }) {
     // Đổi bộ lọc liên tục: huỷ request cũ để kết quả cũ không đè kết quả mới.
     controller?.abort();
     const current = new AbortController();
@@ -89,7 +89,11 @@ export const useDashboardStore = defineStore('dashboard', () => {
     errorMessage.value = '';
     try {
       const response = await apiClient.get<{ data: SalesDashboard }>('/organizer/dashboard', {
-        params: { days: params.days, ...(params.eventId ? { eventId: params.eventId } : {}) },
+        params: {
+          days: params.days,
+          eventId: params.eventId || undefined,
+          organizationId: params.organizationId || undefined,
+        },
         signal: current.signal,
       });
       data.value = response.data.data;

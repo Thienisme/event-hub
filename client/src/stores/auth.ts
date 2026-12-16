@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia';
 import { ref, computed } from 'vue';
 import apiClient from '../api/axios';
+import type { OrgRole } from '@/utils/orgRoles';
 
 /**
  * Khớp đúng enum Role trong prisma/schema.prisma của BE.
@@ -16,6 +17,7 @@ export interface User {
   role: UserRole;
   createdAt?: string;
   emailVerifiedAt: string | null;
+  organizations?: { id: string; name: string; role: OrgRole }[];
 }
 
 export const useAuthStore = defineStore('auth', () => {
@@ -25,6 +27,7 @@ export const useAuthStore = defineStore('auth', () => {
 
   const isAuthenticated = computed(() => !!token.value);
   const isOrganizer = computed(() => user.value?.role === 'ORGANIZER' || user.value?.role === 'ADMIN');
+  const hasOrganizations = computed(() => (user.value?.organizations?.length ?? 0) > 0);
   const isAdmin = computed(() => user.value?.role === 'ADMIN');
   /**
    * Được gán soát vé ít nhất một sự kiện (bảng event_staff, mọi role).
@@ -49,7 +52,7 @@ export const useAuthStore = defineStore('auth', () => {
     user.value = response.data.user;
     
     localStorage.setItem('token', response.data.token);
-    void refreshCheckInStaff();
+    await fetchProfile();
     return response.data;
   }
 
@@ -86,7 +89,7 @@ export const useAuthStore = defineStore('auth', () => {
 
   async function updateProfile(fullName: string) {
     const response = await apiClient.patch<{ message: string; user: User }>('/auth/me', { fullName });
-    user.value = response.data.user;
+    updateUser(response.data.user);
     return response.data;
   }
 
@@ -97,12 +100,16 @@ export const useAuthStore = defineStore('auth', () => {
     const { data } = await apiClient.post<{ user: User }>('/auth/me/avatar', form, {
       headers: { 'Content-Type': undefined },
     });
-    user.value = data.user;
+    updateUser(data.user);
   }
 
   async function removeAvatar() {
     const { data } = await apiClient.delete<{ user: User }>('/auth/me/avatar');
-    user.value = data.user;
+    updateUser(data.user);
+  }
+
+  function updateUser(profile: User) {
+    user.value = { ...profile, organizations: profile.organizations ?? user.value?.organizations };
   }
 
   async function changePassword(currentPassword: string, newPassword: string) {
@@ -138,6 +145,7 @@ export const useAuthStore = defineStore('auth', () => {
     token,
     isAuthenticated,
     isOrganizer,
+    hasOrganizations,
     isAdmin,
     isCheckInStaff,
     refreshCheckInStaff,

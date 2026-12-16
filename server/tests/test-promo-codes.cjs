@@ -7,6 +7,7 @@ const { PrismaClient } = require('@prisma/client');
 const bcrypt = require('bcryptjs');
 const assert = require('node:assert/strict');
 const prisma = new PrismaClient();
+const groups = require('./organization-fixtures.cjs').organizationFixtures(prisma);
 const API = process.env.BASE_URL || 'http://localhost:5000/api';
 const users = [];
 let event;
@@ -55,6 +56,7 @@ async function main() {
   for (let i = 0; i < 10; i++) buyers.push(await user(i));
   event = await prisma.event.create({ data: {
     slug: `promo-${stamp}`, title: 'Thử mã giảm giá', location: 'HN', organizerId: owner.id,
+    organizationId: await groups.idFor(owner.id),
     startTime: new Date(Date.now() + 86400000), endTime: new Date(Date.now() + 172800000),
     // Mỗi người một loại vé để tranh chấp thực sự ở mã, không xếp hàng qua Redlock.
     ticketTypes: { create: Array.from({ length: 10 }, (_, i) => ({ name: `Vé ${i}`, price: 150000, totalQuantity: 100, availableQuantity: 100 })) },
@@ -68,9 +70,9 @@ async function main() {
   const percent = await create(' save15 ');
   assert.equal(percent.code, 'SAVE15');
   assert.equal((await api(owner, 'POST', path, { code: 'save15', discountType: 'FIXED', discountValue: 1 })).status, 409);
-  assert.equal((await api(buyers[0], 'GET', path)).status, 403);
-  assert.equal((await api(buyers[0], 'PATCH', `/promo-codes/${percent.id}`, { active: false })).status, 403);
-  assert.equal((await api(buyers[0], 'DELETE', `/promo-codes/${percent.id}`)).status, 403);
+  assert.equal((await api(buyers[0], 'GET', path)).status, 404);
+  assert.equal((await api(buyers[0], 'PATCH', `/promo-codes/${percent.id}`, { active: false })).status, 404);
+  assert.equal((await api(buyers[0], 'DELETE', `/promo-codes/${percent.id}`)).status, 404);
   const list = await api(owner, 'GET', path);
   assert.equal(list.status, 200);
   assert.ok(list.body.data.some(p => p.id === percent.id));
@@ -270,6 +272,7 @@ async function main() {
 async function cleanup() {
   await prisma.order.deleteMany({ where: { userId: { in: users } } });
   if (event) await prisma.event.delete({ where: { id: event.id } });
+  await groups.cleanup();
   await prisma.user.deleteMany({ where: { id: { in: users } } });
 }
 main().catch(error => { console.error(error); process.exitCode = 1; })

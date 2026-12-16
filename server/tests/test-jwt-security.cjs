@@ -30,7 +30,7 @@ const SECRET = process.env.JWT_SECRET;
 const AUTH_ONLY_PATH = '/orders/my-orders';
 
 // Endpoint chỉ ORGANIZER/ADMIN được gọi -> dùng để test phân quyền.
-const ROLE_ONLY_PATH = '/events';
+const ROLE_ONLY_PATH = '/organizations';
 
 // Secret mặc định cũ, đã nằm trong lịch sử git -> coi như công khai.
 const LEAKED_SECRET = 'supersecret_eventhub_key';
@@ -325,19 +325,15 @@ async function runTokenTests() {
     `nhận ${validRes.status}`
   );
 
-  // 9. Phân quyền vẫn chạy: role CUSTOMER gọi endpoint chỉ ORGANIZER/ADMIN
-  //    Gửi body rỗng để nếu authorize CÓ lỗi thì createEvent trả 400 (validate),
-  //    chứ không tạo ra sự kiện rác.
-  //
-  //    Role được đọc từ DB chứ không tin token, nên role CUSTOMER trong token của
-  //    user thật vẫn bị chặn đúng như mong đợi.
+  // 9. CUSTOMER không được tạo nhóm dù body đã hợp lệ.
+  const organizationInput = { name: 'Nhóm kiểm thử quyền JWT' };
   const forbidden = await request(ROLE_ONLY_PATH, {
     token: realToken,
     method: 'POST',
-    body: {},
+    body: organizationInput,
   });
   check(
-    'role CUSTOMER gọi endpoint ORGANIZER/ADMIN -> 403 (phân quyền, không phải lỗi token)',
+    'CUSTOMER tạo nhóm -> 403 do thiếu quyền',
     forbidden.status === 403 && /quyền/i.test((forbidden.body || {}).message || ''),
     `nhận ${forbidden.status} — "${(forbidden.body || {}).message}"`
   );
@@ -384,10 +380,7 @@ async function runTokenTests() {
   });
   await invalidateUserStateCache(realUser.id);
 
-  // 11. ★ Role trong DB là nguồn sự thật, không phải role trong token
-  //     Token vẫn mang role CUSTOMER, nhưng DB đã đổi thành ORGANIZER -> phải
-  //     QUA được bước authorize (nếu không sẽ là 403 "không có quyền"; qua
-  //     được thì rơi xuống validateBody và trả 400 vì body rỗng).
+  // 11. Token vẫn mang role CUSTOMER, nhưng DB đã đổi thành ORGANIZER.
   await prisma.user.update({
     where: { id: realUser.id },
     data: { role: 'ORGANIZER', roleChangedAt: new Date() },
@@ -397,16 +390,20 @@ async function runTokenTests() {
   const afterRoleChange = await request(ROLE_ONLY_PATH, {
     token: realToken,
     method: 'POST',
-    body: {},
+    body: organizationInput,
   });
+  const createdGroup = afterRoleChange.body?.data;
   check(
-    'đổi role trong DB -> token cũ lập tức nhận quyền mới (role trong token bị bỏ qua)',
-    // 400 = đã qua bước authorize, rơi xuống validateBody và báo thiếu trường.
-    // Nếu role trong token vẫn được tin thì kết quả sẽ là 403 "không có quyền".
-    // Vì vậy phải khẳng định là 400 VÀ message KHÔNG phải lỗi phân quyền.
-    afterRoleChange.status === 400 && !/quyền/i.test((afterRoleChange.body || {}).message || ''),
+    'đổi role trong DB -> token cũ được tạo nhóm với vai trò OWNER',
+    afterRoleChange.status === 201 && Boolean(createdGroup?.id) &&
+      (await prisma.organizationMember.findUnique({
+        where: { organizationId_userId: { organizationId: createdGroup.id, userId: realUser.id } },
+      }))?.role === 'OWNER',
     `nhận ${afterRoleChange.status} — "${(afterRoleChange.body || {}).message}"`
   );
+  for (const group of [forbidden.body?.data, createdGroup]) {
+    if (group?.id) await prisma.organization.deleteMany({ where: { id: group.id } });
+  }
 
   // Dọn dẹp: xoá user test, trả DB về trạng thái ban đầu.
   await invalidateUserStateCache(realUser.id);

@@ -21,6 +21,7 @@ require('ts-node/register');
 const { createCsv } = require('../src/utils/csv');
 
 const prisma = new PrismaClient();
+const groups = require('./organization-fixtures.cjs').organizationFixtures(prisma);
 const stamp = randomUUID();
 const password = 'MatKhauDaiHon8KyTu';
 const users = [];
@@ -61,6 +62,7 @@ async function createEvent(organizerId, tag) {
     data: {
       slug: `khach-${tag}-${stamp}`, title: `Sự kiện <thử> ${tag} ${stamp}`, location: 'Hà Nội',
       startTime: new Date(Date.now() + day), endTime: new Date(Date.now() + 2 * day), organizerId,
+      organizationId: await groups.idFor(organizerId),
       ticketTypes: { create: { name: 'VIP, "khách"', price: 1000, totalQuantity: 50, availableQuantity: 50 } },
     },
     include: { ticketTypes: true },
@@ -136,7 +138,7 @@ async function main() {
       ['/attendees'], ['/attendees/export'], ['/broadcasts'], ['/broadcasts', payload],
     ]) {
       const res = await request(user.token, endpoint + route, body);
-      assert.equal(res.status, 403, `${user.fullName} ${body ? 'POST' : 'GET'} ${route}`);
+      assert.equal(res.status, user === staff ? 403 : 404, `${user.fullName} ${body ? 'POST' : 'GET'} ${route}`);
     }
   }
 
@@ -243,6 +245,7 @@ async function run() {
     try {
       await prisma.order.deleteMany({ where: { userId: { in: users } } });
       await prisma.event.deleteMany({ where: { id: { in: events } } });
+      await groups.cleanup();
       await prisma.user.deleteMany({ where: { id: { in: users } } });
     } finally {
       await prisma.$disconnect();

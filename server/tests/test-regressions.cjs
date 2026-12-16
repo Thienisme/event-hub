@@ -24,6 +24,7 @@ const jwt = require('jsonwebtoken');
 const Redis = require('ioredis');
 
 const prisma = new PrismaClient();
+const groups = require('./organization-fixtures.cjs').organizationFixtures(prisma);
 const API = process.env.BASE_URL || 'http://localhost:5000/api';
 
 const G = '\u001b[32m';
@@ -56,6 +57,7 @@ async function createEvent({ startOffset = DAY, endOffset = DAY * 2, title = 'RE
       startTime: new Date(Date.now() + startOffset),
       endTime: new Date(Date.now() + endOffset),
       organizerId: organizer.id,
+      organizationId: await groups.idFor(organizer.id),
       ticketTypes: {
         create: [{ name: 'STANDARD', price: 100000, totalQuantity: 10, availableQuantity: 10 }],
       },
@@ -341,6 +343,7 @@ async function cleanup() {
   for (const id of eventIds) {
     await prisma.event.delete({ where: { id } }).catch(() => {});
   }
+  await groups.cleanup();
   await prisma.user.deleteMany({ where: { id: { in: userIds } } }).catch(() => {});
 }
 

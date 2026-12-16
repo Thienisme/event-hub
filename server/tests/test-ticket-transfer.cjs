@@ -10,6 +10,7 @@ const { PrismaClient } = require('@prisma/client');
 const bcrypt = require('bcryptjs');
 
 const prisma = new PrismaClient();
+const groups = require('./organization-fixtures.cjs').organizationFixtures(prisma);
 const API = process.env.BASE_URL || 'http://localhost:5000/api';
 const G = '\u001b[32m';
 const R = '\u001b[31m';
@@ -59,6 +60,7 @@ async function createEvent(organizerId) {
       startTime: new Date(Date.now() + DAY),
       endTime: new Date(Date.now() + DAY * 2),
       organizerId,
+      organizationId: await groups.idFor(organizerId),
       ticketTypes: {
         create: [{ name: 'A', price: 1000, totalQuantity: 50, availableQuantity: 50 }],
       },
@@ -253,6 +255,7 @@ async function cleanup() {
   // Xoá đơn trước (Cascade xoá vé và lịch sử chuyển) vì holderId/lịch sử là FK Restrict tới users.
   await remove(() => prisma.order.deleteMany({ where: { userId: { in: users } } }));
   for (const id of eventIds) await remove(() => prisma.event.delete({ where: { id } }));
+  await remove(() => groups.cleanup());
   await remove(() => prisma.user.deleteMany({ where: { id: { in: users } } }));
 }
 

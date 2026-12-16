@@ -40,10 +40,11 @@ const roleLabel = computed(() => {
   }
 });
 const menuGroups = computed(() => [
-  ...(authStore.isOrganizer ? [{ title: 'Nhà tổ chức', items: [
+  ...(authStore.isOrganizer || authStore.hasOrganizations ? [{ title: 'Nhà tổ chức', items: [
     { name: 'MyEvents', label: 'Sự kiện của tôi' },
+    { name: 'Organizations', label: 'Nhóm của tôi' },
     { name: 'SalesDashboard', label: 'Bảng điều khiển' },
-    { name: 'CreateEvent', label: 'Tạo sự kiện' },
+    ...(authStore.isOrganizer ? [{ name: 'CreateEvent', label: 'Tạo sự kiện' }] : []),
   ] }] : []),
   ...(authStore.isCheckInStaff ? [{ title: 'Nhân viên', items: [
     { name: 'CheckInEvents', label: 'Soát vé' },

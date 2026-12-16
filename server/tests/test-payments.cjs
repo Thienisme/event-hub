@@ -9,6 +9,7 @@ if (!['localhost', '127.0.0.1', '::1', '[::1]'].includes(database.hostname) || !
   throw new Error('Test thanh toán yêu cầu DATABASE_URL cục bộ có tên database chứa test/tmp/temp.');
 }
 const prisma = new PrismaClient();
+const groups = require('./organization-fixtures.cjs').organizationFixtures(prisma);
 const secret = process.env.VNPAY_HASH_SECRET || 'testsecret';
 const tmn = process.env.VNPAY_TMN_CODE || 'TESTTMN';
 const momoSecret = process.env.MOMO_SECRET_KEY || 'testmomosecret';
@@ -46,6 +47,7 @@ async function main() {
   const login = await api('POST', '/auth/login', { email: user.email, password: 'TestPayment123!' });
   assert.equal(login.status, 200); token = login.body.token;
   event = await prisma.event.create({ data: { slug: `payment-${stamp}`, title: 'Thử thanh toán', location: 'HN', organizerId: user.id,
+    organizationId: await groups.idFor(user.id),
     startTime: new Date(Date.now() + 86400000), endTime: new Date(Date.now() + 172800000),
     ticketTypes: { create: { name: 'Vé', price: 150000, totalQuantity: 100, availableQuantity: 100 } } }, include: { ticketTypes: true } });
   const o = await book(); const p = await pay(o);
@@ -98,6 +100,7 @@ main().catch(e => { console.error(e); process.exitCode = 1; }).finally(async () 
   try {
     if (user) await prisma.order.deleteMany({ where: { userId: user.id } });
     if (event) await prisma.event.delete({ where: { id: event.id } });
+    await groups.cleanup();
     if (user) await prisma.user.delete({ where: { id: user.id } });
   } finally { await prisma.$disconnect(); }
 });

@@ -12,7 +12,7 @@ import { captureError, getPrismaErrorCode } from '../config/sentry';
 export class AppError extends Error {
   public readonly statusCode: number;
 
-  constructor(message: string, statusCode = 400, public readonly details: { saleStart?: Date } = {}) {
+  constructor(message: string, statusCode = 400, public readonly details: { saleStart?: Date; code?: string } = {}) {
     super(message);
     this.name = 'AppError';
     this.statusCode = statusCode;

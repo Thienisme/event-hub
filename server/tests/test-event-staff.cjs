@@ -13,6 +13,7 @@ const { PrismaClient } = require('@prisma/client');
 const bcrypt = require('bcryptjs');
 
 const prisma = new PrismaClient();
+const groups = require('./organization-fixtures.cjs').organizationFixtures(prisma);
 const API = process.env.BASE_URL || 'http://localhost:5000/api';
 const G = '\u001b[32m';
 const R = '\u001b[31m';
@@ -66,6 +67,7 @@ async function createEvent(organizerId, title) {
       startTime: new Date(Date.now() + DAY),
       endTime: new Date(Date.now() + DAY * 2),
       organizerId,
+      organizationId: await groups.idFor(organizerId),
       ticketTypes: { create: [{ name: 'A', price: 1000, totalQuantity: 50, availableQuantity: 50 }] },
     },
     include: { ticketTypes: true },
@@ -106,8 +108,8 @@ async function main() {
 
   console.log(`\n${D}1. Chưa được gán thì không soát được${X}`);
   const before = await scan(staff, eventA, ticketA.qrCode);
-  check('soát vé khi chưa là nhân viên -> 403', before.status === 403, `nhận ${before.status}`);
-  check('thống kê khi chưa là nhân viên -> 403', (await request(staff.token, `/events/${eventA.id}/check-in/stats`)).status === 403);
+  check('soát vé khi chưa là nhân viên -> 404', before.status === 404, `nhận ${before.status}`);
+  check('thống kê khi chưa là nhân viên -> 404', (await request(staff.token, `/events/${eventA.id}/check-in/stats`)).status === 404);
   const emptyList = await myCheckInEvents(staff);
   check('GET /check-in/events rỗng', emptyList.status === 200 && Array.isArray(emptyList.body?.data) && emptyList.body.data.length === 0);
   check('/auth/me isCheckInStaff = false', (await isStaffFlag(staff)) === false);
@@ -140,14 +142,14 @@ async function main() {
 
   console.log(`\n${D}4. Ai được quản lý nhân viên${X}`);
   const byOther = await addStaff(otherOrganizer, eventA, buyer.email);
-  check('nhà tổ chức khác thêm vào sự kiện A -> 403', byOther.status === 403, `nhận ${byOther.status}`);
-  check('nhà tổ chức khác xem danh sách A -> 403', (await listStaff(otherOrganizer, eventA)).status === 403);
-  check('nhà tổ chức khác gỡ nhân viên A -> 403', (await removeStaff(otherOrganizer, eventA, staff.id)).status === 403);
+  check('nhà tổ chức khác thêm vào sự kiện A -> 404', byOther.status === 404, `nhận ${byOther.status}`);
+  check('nhà tổ chức khác xem danh sách A -> 404', (await listStaff(otherOrganizer, eventA)).status === 404);
+  check('nhà tổ chức khác gỡ nhân viên A -> 404', (await removeStaff(otherOrganizer, eventA, staff.id)).status === 404);
   const byStaff = await addStaff(staff, eventA, buyer.email);
   check('nhân viên tự thêm người khác -> 403', byStaff.status === 403, `nhận ${byStaff.status}`);
   check('nhân viên xem danh sách nhân viên -> 403', (await listStaff(staff, eventA)).status === 403);
   check('nhân viên gỡ nhân viên khác -> 403', (await removeStaff(staff, eventA, staff2.id)).status === 403);
-  check('khách thường xem danh sách -> 403', (await listStaff(buyer, eventA)).status === 403);
+  check('khách thường xem danh sách -> 404', (await listStaff(buyer, eventA)).status === 404);
   check('DB: không ai bị thêm ngoài 2 nhân viên', (await prisma.eventStaff.count({ where: { eventId: eventA.id } })) === 2);
 
   console.log(`\n${D}5. Nhân viên soát vé đúng sự kiện${X}`);
@@ -171,11 +173,11 @@ async function main() {
   console.log(`\n${D}6. Không soát, không dò mã ở sự kiện khác${X}`);
   const otherEvent = await scan(staff, eventB, ticketB.qrCode);
   const otherFake = await scan(staff, eventB, `KHONG-CO-${stamp}`);
-  check('soát vé ở sự kiện B (không được gán) -> 403', otherEvent.status === 403, `nhận ${otherEvent.status}`);
+  check('soát vé ở sự kiện B (không được gán) -> 404', otherEvent.status === 404, `nhận ${otherEvent.status}`);
   check('mã thật và mã giả ở B trả giống hệt nhau', otherEvent.status === otherFake.status &&
     otherEvent.body?.message === otherFake.body?.message && otherEvent.body?.result === undefined);
   check('vé B không bị đánh dấu', (await prisma.ticket.findUnique({ where: { id: ticketB.id } })).checkedInAt === null);
-  check('thống kê sự kiện B -> 403', (await request(staff.token, `/events/${eventB.id}/check-in/stats`)).status === 403);
+  check('thống kê sự kiện B -> 404', (await request(staff.token, `/events/${eventB.id}/check-in/stats`)).status === 404);
 
   console.log(`\n${D}7. Nhân viên không sửa được sự kiện${X}`);
   const put = await request(staff.token, `/events/${eventA.id}`, 'PUT', { title: 'Bị sửa', location: 'X', startTime: new Date(Date.now() + DAY).toISOString(), endTime: new Date(Date.now() + DAY * 2).toISOString() });
@@ -189,7 +191,7 @@ async function main() {
   check('gỡ nhân viên -> 200', removed.status === 200, `nhận ${removed.status}`);
   const ticketA3 = await buyTicket(buyer, eventA);
   const afterRemove = await scan(staff, eventA, ticketA3.qrCode);
-  check('soát vé sau khi bị gỡ -> 403', afterRemove.status === 403, `nhận ${afterRemove.status}`);
+  check('soát vé sau khi bị gỡ -> 404', afterRemove.status === 404, `nhận ${afterRemove.status}`);
   check('vé không bị đánh dấu', (await prisma.ticket.findUnique({ where: { id: ticketA3.id } })).checkedInAt === null);
   check('/check-in/events rỗng sau khi gỡ', (await myCheckInEvents(staff)).body?.data?.length === 0);
   check('/auth/me isCheckInStaff = false sau khi gỡ', (await isStaffFlag(staff)) === false);
@@ -247,6 +249,7 @@ async function cleanup() {
   };
   await remove(() => prisma.order.deleteMany({ where: { userId: { in: users } } }));
   for (const id of eventIds) await remove(() => prisma.event.deleteMany({ where: { id } }));
+  await remove(() => groups.cleanup());
   await remove(() => prisma.user.deleteMany({ where: { id: { in: users } } }));
 }
 

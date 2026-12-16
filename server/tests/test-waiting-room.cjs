@@ -6,6 +6,7 @@ const { PrismaClient } = require('@prisma/client');
 const bcrypt = require('bcryptjs');
 const Redis = require('ioredis');
 const prisma = new PrismaClient();
+const groups = require('./organization-fixtures.cjs').organizationFixtures(prisma);
 const redis = process.env.REDIS_URL ? new Redis(process.env.REDIS_URL) : new Redis({
   host: process.env.REDIS_HOST || '127.0.0.1', port: Number(process.env.REDIS_PORT) || 6379,
 });
@@ -38,7 +39,7 @@ async function main() {
     queueEnabled: true, queueActiveLimit: 2,
     ticketTypes: [{ name: 'A', price: 1000, totalQuantity: 100 }] };
   const event = await prisma.event.create({ data: { ...payload, slug: `queue-${randomUUID()}`,
-    organizerId: organizer.id, ticketTypes: { create: [{ name: 'A', price: 1000, totalQuantity: 100, availableQuantity: 100 }] } }, include: { ticketTypes: true } });
+    organizerId: organizer.id, organizationId: await groups.idFor(organizer.id), ticketTypes: { create: [{ name: 'A', price: 1000, totalQuantity: 100, availableQuantity: 100 }] } }, include: { ticketTypes: true } });
   events.push(event.id);
   const path = `/events/${event.id}/queue`;
   const key = suffix => `queue:{${event.id}}:${suffix}`;
@@ -105,6 +106,7 @@ async function cleanup() {
   const actions = [
     () => prisma.order.deleteMany({ where: { userId: { in: users } } }),
     ...events.map(id => () => prisma.event.delete({ where: { id } })),
+    () => groups.cleanup(),
     () => prisma.user.deleteMany({ where: { id: { in: users } } }),
     ...events.map(id => async () => {
       // SCAN đúng namespace sự kiện, không dùng KEYS trên Redis dùng chung.
