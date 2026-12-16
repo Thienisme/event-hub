@@ -1,3 +1,5 @@
+import { loadEventWithPermission } from '../utils/orgPermissions';
+import { resolveEventOrganization } from '../utils/organizations';
 import { runWithDeadlockRetry } from '../utils/deadlockRetry';
 import { Request, Response } from 'express';
 import { EventCategory, Prisma } from '@prisma/client';
@@ -70,35 +72,39 @@ export const createEvent = async (req: Request, res: Response) => {
       return res.status(400).json({ message: 'Vui lòng nhập đầy đủ các trường bắt buộc!' });
     }
 
-    const create = () => prisma.event.create({
-      data: {
-        slug: createEventSlug(title),
-        title,
-        description,
-        location,
-        category,
-        queueEnabled,
-        dynamicQrOnly,
-        queueActiveLimit,
-        bannerUrl,
-        startTime: new Date(startTime),
-        endTime: new Date(endTime),
-        organizerId,
-        ticketTypes: ticketTypes && ticketTypes.length > 0 ? {
-          create: ticketTypes.map((ticket: { name: string; price: number; totalQuantity: number; saleStart?: string | null; saleEnd?: string | null }) => ({
-            name: ticket.name,
-            price: ticket.price,
-            totalQuantity: ticket.totalQuantity,
-            saleStart: ticket.saleStart ? new Date(ticket.saleStart) : null,
-            saleEnd: ticket.saleEnd ? new Date(ticket.saleEnd) : null,
-            availableQuantity: ticket.totalQuantity,
-          })),
-        } : undefined,
-      },
-      include: {
-        ticketTypes: true,
-      },
-    });
+    const create = () => runWithDeadlockRetry(async tx => {
+      const organizationId = await resolveEventOrganization(req, tx, req.body.organizationId);
+      return tx.event.create({
+        data: {
+          slug: createEventSlug(title),
+          title,
+          description,
+          location,
+          category,
+          queueEnabled,
+          dynamicQrOnly,
+          queueActiveLimit,
+          bannerUrl,
+          startTime: new Date(startTime),
+          endTime: new Date(endTime),
+          organizerId,
+          organizationId,
+          ticketTypes: ticketTypes && ticketTypes.length > 0 ? {
+            create: ticketTypes.map((ticket: { name: string; price: number; totalQuantity: number; saleStart?: string | null; saleEnd?: string | null }) => ({
+              name: ticket.name,
+              price: ticket.price,
+              totalQuantity: ticket.totalQuantity,
+              saleStart: ticket.saleStart ? new Date(ticket.saleStart) : null,
+              saleEnd: ticket.saleEnd ? new Date(ticket.saleEnd) : null,
+              availableQuantity: ticket.totalQuantity,
+            })),
+          } : undefined,
+        },
+        include: {
+          ticketTypes: true,
+        },
+      });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
 
     let newEvent;
     for (let attempt = 0; ; attempt++) {
@@ -291,27 +297,8 @@ export const updateEvent = async (req: Request, res: Response) => {
       | Array<{ id?: string; name: string; price: number; totalQuantity: number; saleStart?: string | null; saleEnd?: string | null }>
       | undefined = req.body.ticketTypes;
 
-    const userId = req.user?.userId;
-
-    if (!userId) {
-      return res.status(401).json({ message: 'Không xác định được thông tin người dùng!' });
-    }
-
-    const existingEvent = await prisma.event.findUnique({
-      where: { id },
-      include: { ticketTypes: true },
-    });
-
-    if (!existingEvent) {
-      return res.status(404).json({ message: 'Không tìm thấy sự kiện!' });
-    }
-
-    // Chỉ organizer của sự kiện hoặc admin mới được sửa.
-    // Dùng `currentRole` (đọc từ DB) chứ không phải `role` trong JWT: token có
-    // thể đã cũ sau khi admin bị hạ quyền.
-    if (existingEvent.organizerId !== userId && req.user?.currentRole !== 'ADMIN') {
-      return res.status(403).json({ message: 'Bạn không có quyền sửa sự kiện này!' });
-    }
+    const event = await loadEventWithPermission(req, id, 'event.edit');
+    const existingEvent = { ...event, ticketTypes: await prisma.ticketType.findMany({ where: { eventId: id } }) };
 
     if (existingEvent.cancelledAt) throw new AppError('Sự kiện đã bị huỷ!', 409);
 
@@ -512,32 +499,12 @@ export const updateEvent = async (req: Request, res: Response) => {
 export const deleteEvent = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    const userId = req.user?.userId;
-
-    if (!userId) {
-      return res.status(401).json({ message: 'Không xác định được thông tin người dùng!' });
-    }
-
-    // Kiểm tra sự kiện tồn tại
-    const existingEvent = await prisma.event.findUnique({
-      where: { id },
-    });
-
-    if (!existingEvent) {
-      return res.status(404).json({ message: 'Không tìm thấy sự kiện!' });
-    }
-
-    // Chỉ organizer của sự kiện hoặc admin mới được xóa.
-    // Dùng `currentRole` (đọc từ DB) chứ không phải `role` trong JWT.
-    if (existingEvent.organizerId !== userId && req.user?.currentRole !== 'ADMIN') {
-      return res.status(403).json({ message: 'Bạn không có quyền xóa sự kiện này!' });
-    }
-
     // Xóa sự kiện (cascade xóa ticket types), kèm các đơn đã hết hạn hoặc bị huỷ của nó.
     // Còn đơn PENDING/CONFIRMED thì FK RESTRICT giữ lại -> P2003 -> rollback cả
     // transaction, nên các đơn đó cũng không bị xoá oan.
     await runWithDeadlockRetry(async (tx) => {
       await tx.$queryRaw`SELECT id FROM events WHERE id = ${id} FOR UPDATE`;
+      await loadEventWithPermission(req, id, 'event.delete', tx);
       const ticketTypes = await tx.ticketType.findMany({ where: { eventId: id }, select: { id: true } });
       const pending = await tx.order.findFirst({
         where: { refundStatus: 'PENDING', tickets: { some: { ticketType: { eventId: id } } } },

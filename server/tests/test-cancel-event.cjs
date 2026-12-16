@@ -17,6 +17,7 @@ assert.ok(local.includes(new URL(API).hostname), 'Chỉ gọi API kiểm thử c
 assert.ok(outbox, 'Cần MAIL_OUTBOX_DIR dùng chung với server.');
 
 const prisma = new PrismaClient();
+const groups = require('./organization-fixtures.cjs').organizationFixtures(prisma);
 const stamp = randomUUID();
 const password = 'MatKhauDaiHon8KyTu';
 const day = 86_400_000;
@@ -56,6 +57,7 @@ async function createEvent(owner, tag, ended = false) {
       slug: `cancel-${tag}-${stamp}`, title: `Huỷ sự kiện <thử> ${tag} ${stamp}`, location: 'Hà Nội',
       startTime: new Date(Date.now() + (ended ? -2 : 1) * day),
       endTime: new Date(Date.now() + (ended ? -1 : 2) * day), organizerId: owner.id,
+      organizationId: await groups.idFor(owner.id),
       ticketTypes: { create: [{ name: 'Vé thường', price: 1000, totalQuantity: 30, availableQuantity: 30 },
         { name: 'Vé miễn phí', price: 0, totalQuantity: 5, availableQuantity: 5 }] },
     },
@@ -122,9 +124,9 @@ async function main() {
   });
 
   for (const denied of [stranger, buyer, staff]) {
-    await expect(403, 'POST', `${endpoint}/cancel`, denied, { reason });
-    await expect(403, 'GET', `${endpoint}/refunds`, denied);
-    await expect(403, 'POST', `${endpoint}/refunds/${paid.id}`, denied);
+    await expect(denied === staff ? 403 : 404, 'POST', `${endpoint}/cancel`, denied, { reason });
+    await expect(denied === staff ? 403 : 404, 'GET', `${endpoint}/refunds`, denied);
+    await expect(denied === staff ? 403 : 404, 'POST', `${endpoint}/refunds/${paid.id}`, denied);
   }
   for (const invalid of ['     ', ' ngắn ', 'x'.repeat(501)]) {
     await expect(400, 'POST', `${endpoint}/cancel`, owner, { reason: invalid });
@@ -234,6 +236,7 @@ main().catch(error => {
   try {
     await prisma.order.deleteMany({ where: { userId: { in: users } } });
     await prisma.event.deleteMany({ where: { id: { in: events } } });
+    await groups.cleanup();
     await prisma.user.deleteMany({ where: { id: { in: users } } });
   } finally {
     await prisma.$disconnect();

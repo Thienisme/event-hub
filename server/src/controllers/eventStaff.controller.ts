@@ -1,34 +1,12 @@
+import { loadEventWithPermission, ORG_PERMISSIONS } from '../utils/orgPermissions';
 import { Prisma } from '@prisma/client';
 import { Request, Response } from 'express';
 import prisma from '../utils/prisma';
 import { AppError, handleControllerError } from '../utils/errors';
 import { escapeHtml, sendMailSafe } from '../utils/mailer';
 
-/**
- * Nhân viên soát vé theo từng sự kiện.
- *
- * Nhà tổ chức gán một tài khoản EventHub bất kỳ (thường là CUSTOMER) làm nhân
- * viên của MỘT sự kiện. Nhân viên chỉ được gọi hai route soát vé của sự kiện đó
- * (`checkin.controller.ts` kiểm bảng `event_staff`); không sửa được sự kiện, loại
- * vé hay mã giảm giá vì các route đó vẫn yêu cầu role ORGANIZER/ADMIN và quyền sở hữu.
- */
-
-/** Trần số nhân viên mỗi sự kiện: đủ cho nhiều cổng, chặn việc thêm tràn lan. */
+/** Trần số nhân viên được gán riêng cho mỗi sự kiện. */
 export const MAX_STAFF_PER_EVENT = 20;
-
-/** Chỉ ORGANIZER của chính sự kiện hoặc ADMIN được quản lý nhân viên. */
-async function requireOwner(tx: Prisma.TransactionClient, eventId: string, req: Request) {
-  const event = await tx.event.findUnique({
-    where: { id: eventId },
-    select: { id: true, title: true, startTime: true, organizerId: true },
-  });
-  if (!event) throw new AppError('Không tìm thấy sự kiện!', 404);
-  if (req.user!.currentRole !== 'ADMIN' &&
-      (req.user!.currentRole !== 'ORGANIZER' || event.organizerId !== req.user!.userId)) {
-    throw new AppError('Bạn không có quyền quản lý nhân viên của sự kiện này!', 403);
-  }
-  return event;
-}
 
 /** Số vé mỗi nhân viên đã soát ở sự kiện này, theo `tickets.checkedInById`. */
 async function scanCounts(eventId: string, userIds: string[]) {
@@ -47,7 +25,7 @@ async function scanCounts(eventId: string, userIds: string[]) {
  */
 export const listEventStaff = async (req: Request, res: Response) => {
   try {
-    const event = await requireOwner(prisma, req.params.id, req);
+    const event = await loadEventWithPermission(req, req.params.id, 'staff.manage');
     const staff = await prisma.eventStaff.findMany({
       where: { eventId: event.id },
       orderBy: { createdAt: 'asc' },
@@ -90,14 +68,18 @@ export const addEventStaff = async (req: Request, res: Response) => {
 
     const result = await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM events WHERE id = ${req.params.id} FOR UPDATE`;
-      const event = await requireOwner(tx, req.params.id, req);
+      const event = await loadEventWithPermission(req, req.params.id, 'staff.manage', tx);
 
       const user = await tx.user.findUnique({
         where: { email },
         select: { id: true, email: true, fullName: true, isActive: true },
       });
       if (!user || !user.isActive) throw new AppError('Không tìm thấy tài khoản với email này!', 404);
-      if (user.id === event.organizerId) {
+      const membership = await tx.organizationMember.findUnique({
+        where: { organizationId_userId: { organizationId: event.organizationId, userId: user.id } },
+        select: { role: true },
+      });
+      if (membership && ORG_PERMISSIONS[membership.role].includes('checkin.scan')) {
         throw new AppError('Nhà tổ chức đã có quyền soát vé, không cần thêm làm nhân viên!', 400);
       }
 
@@ -147,7 +129,7 @@ export const addEventStaff = async (req: Request, res: Response) => {
  */
 export const removeEventStaff = async (req: Request, res: Response) => {
   try {
-    const event = await requireOwner(prisma, req.params.id, req);
+    const event = await loadEventWithPermission(req, req.params.id, 'staff.manage');
     const removed = await prisma.eventStaff.deleteMany({ where: { eventId: event.id, userId: req.params.userId } });
     if (removed.count === 0) throw new AppError('Không tìm thấy nhân viên này trong sự kiện!', 404);
     return res.json({ message: 'Đã gỡ nhân viên soát vé!' });

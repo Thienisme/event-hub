@@ -10,6 +10,7 @@ require('dotenv').config();
 const { PrismaClient } = require('@prisma/client');
 
 const prisma = new PrismaClient();
+const groups = require('./organization-fixtures.cjs').organizationFixtures(prisma);
 const API = process.env.BASE_URL || 'http://localhost:5000/api';
 
 const G = '\u001b[32m';
@@ -52,6 +53,7 @@ async function cleanup() {
     await prisma.adminAuditLog
       .deleteMany({ where: { OR: [{ actorId: testUserId }, { targetId: testUserId }] } })
       .catch(() => {});
+    await groups.cleanup();
     await prisma.user.delete({ where: { id: testUserId } }).catch(() => {});
   }
 }
@@ -78,6 +80,7 @@ async function main() {
     select: { id: true },
   });
   testUserId = testUser.id;
+  const organizationId = await groups.idFor(testUser.id);
   const login = await fetch(`${API}/auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -91,7 +94,7 @@ async function main() {
     const res = await fetch(`${API}/events`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify(payload),
+      body: JSON.stringify({ ...payload, organizationId }),
     });
     const body = await res.json().catch(() => null);
     if (body && body.event) createdEventIds.push(body.event.id);

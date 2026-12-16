@@ -69,6 +69,8 @@ export const loginSchema = z.object({
  */
 export const LIMITS = {
   CANCEL_REASON: 500,
+  ORGANIZATION_NAME: 120,
+  EMAIL: 191,
   TITLE: 255,
   // users.fullName là VARCHAR(191) mặc định của Prisma.
   FULL_NAME: 191,
@@ -120,6 +122,8 @@ export const exceedsOrderAmount = (price: number, quantity: number): boolean => 
 };
 
 export const createEventSchema = z.object({
+  organizationId: z.string({ message: 'Nhóm không hợp lệ!' })
+    .uuid('Nhóm không hợp lệ!').optional(),
   queueEnabled: z.boolean().optional(),
   dynamicQrOnly: z.boolean().optional(),
   queueActiveLimit: z.number().int().min(1).max(10000).optional(),
@@ -394,4 +398,19 @@ export const createBroadcastSchema = z.object({
   message: z.string({ error: 'Lời nhắn phải là chuỗi!' }).trim()
     .min(10, 'Lời nhắn phải có ít nhất 10 ký tự!')
     .max(LIMITS.BROADCAST_MESSAGE, `Lời nhắn không được vượt quá ${LIMITS.BROADCAST_MESSAGE} ký tự!`),
+});
+
+export const organizationNameSchema = z.object({
+  name: z.string({ message: 'Tên nhóm không hợp lệ!' }).trim()
+    .min(1, 'Vui lòng nhập tên nhóm!')
+    .max(LIMITS.ORGANIZATION_NAME, `Tên nhóm không được vượt quá ${LIMITS.ORGANIZATION_NAME} ký tự!`),
+});
+
+const orgRoleField = z.enum(['OWNER', 'MANAGER', 'FINANCE', 'MARKETING'], { error: 'Vai trò trong nhóm không hợp lệ!' });
+
+export const updateOrganizationMemberSchema = z.object({ role: orgRoleField });
+
+export const addOrganizationMemberSchema = updateOrganizationMemberSchema.extend({
+  email: z.string({ message: 'Email không hợp lệ!' }).trim().toLowerCase()
+    .max(LIMITS.EMAIL, 'Email không hợp lệ!').email('Email không hợp lệ!'),
 });

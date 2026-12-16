@@ -11,7 +11,10 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { EVENT_CATEGORIES, type EventCategory } from '@/utils/categories';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
-import { ref, onMounted, onUnmounted, computed, watch } from 'vue';
+import { ref, onUnmounted, computed, watch } from 'vue';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { fetchOrganizations, type Organization } from '@/api/organizations';
+import type { ManagedEvent } from '@/stores/manage';
 import { useRoute, useRouter } from 'vue-router';
 import { useAuthStore } from '../stores/auth';
 import { useEventStore } from '../stores/event';
@@ -51,6 +54,53 @@ const eventStore = useEventStore();
  */
 const eventId = computed(() => (route.params.id as string | undefined) || undefined);
 const isEditMode = computed(() => !!eventId.value);
+const organizations = ref<Organization[]>([]);
+const organizationId = ref('');
+const organizationName = ref('');
+const groupsLoading = ref(false);
+const groupsError = ref('');
+const createGroups = computed(() => organizations.value.filter(org => org.permissions.includes('event.create')));
+const cannotCreate = computed(() => !createGroups.value.length && (!authStore.isOrganizer || organizations.value.length > 0));
+let groupsRequest: AbortController | undefined;
+
+async function loadCreateGroups() {
+  groupsRequest?.abort();
+  const request = new AbortController();
+  groupsRequest = request;
+  groupsLoading.value = true;
+  groupsError.value = '';
+  try {
+    const list = await fetchOrganizations(request.signal);
+    if (request.signal.aborted) return;
+    organizations.value = list;
+    organizationId.value = createGroups.value.length === 1 ? (createGroups.value[0]?.id ?? '') : '';
+  } catch (error: any) {
+    if (!request.signal.aborted) groupsError.value = error.response?.data?.message || 'Không tải được danh sách nhóm.';
+  } finally {
+    if (!request.signal.aborted) groupsLoading.value = false;
+  }
+}
+
+// API quản lý trả tên nhóm kể cả khi dữ liệu chi tiết chỉ có ID nhóm.
+async function loadOrganizationName(event: EventItem, signal: AbortSignal) {
+  const name = event.organization?.name
+    ?? authStore.user?.organizations?.find(org => org.id === event.organizationId)?.name;
+  if (name) return name;
+
+  let page = 1;
+  let totalPages = 1;
+  do {
+    const { data } = await apiClient.get<{ data: ManagedEvent[]; pagination: { totalPages: number } }>('/organizer/events', {
+      params: { page, search: event.title },
+      signal,
+    });
+    const managedEvent = data.data.find(item => item.id === event.id);
+    if (managedEvent) return managedEvent.organization?.name ?? '';
+    totalPages = data.pagination.totalPages;
+    page += 1;
+  } while (page <= totalPages);
+  return '';
+}
 const minimumStartTime = computed(() => isEditMode.value ? undefined : toAppDateTimeInput(new Date().toISOString()));
 
 /**
@@ -104,6 +154,8 @@ let redirectTimer: ReturnType<typeof setTimeout> | undefined;
 
 /** Xoá sạch form trước khi nạp sự kiện khác, tránh để lại dữ liệu cũ. */
 const resetForm = () => {
+  organizationName.value = '';
+  organizationId.value = '';
   queueEnabled.value = false;
   queueActiveLimit.value = 100;
   dynamicQrOnly.value = false;
@@ -119,10 +171,11 @@ const resetForm = () => {
   successMessage.value = '';
 };
 
-const loadEventForEdit = async (id: string) => {
+const loadEventForEdit = async (id: string, signal: AbortSignal) => {
   isLoadingEvent.value = true;
   try {
     const event = await eventStore.fetchEventById(id);
+    if (signal.aborted) return;
     if (event) {
       queueEnabled.value = event.queueEnabled ?? false;
       queueActiveLimit.value = event.queueActiveLimit ?? 100;
@@ -146,53 +199,30 @@ const loadEventForEdit = async (id: string) => {
         price: t.price,
         totalQuantity: t.totalQuantity,
       })) || [];
+      const name = await loadOrganizationName(event, signal);
+      if (!signal.aborted) organizationName.value = name;
     } else {
       errorMessage.value = 'Không tìm thấy sự kiện này!';
     }
   } catch (error: any) {
-    errorMessage.value = error.response?.data?.message || 'Không tải được thông tin sự kiện!';
+    if (!signal.aborted) errorMessage.value = error.response?.data?.message || 'Không tải được thông tin sự kiện!';
   } finally {
-    isLoadingEvent.value = false;
+    if (!signal.aborted) isLoadingEvent.value = false;
   }
 };
 
-onMounted(() => {
-  if (!authStore.isAuthenticated) {
-    router.push({ name: 'Login', query: { redirect: route.fullPath } });
-    return;
-  }
-
-  if (!authStore.isOrganizer) {
-    router.push({ name: 'Home' });
-    return;
-  }
-
-  if (eventId.value) {
-    loadEventForEdit(eventId.value);
-  }
-});
-
-// Chuyển /events/1/edit -> /events/2/edit: component được tái sử dụng, phải nạp
-// lại dữ liệu sự kiện mới, nếu không form sẽ hiển thị (và lưu) sự kiện cũ.
-watch(eventId, (newId, oldId) => {
-  if (newId === oldId) return;
-
-  if (!authStore.isAuthenticated) {
-    router.push({ name: 'Login', query: { redirect: route.fullPath } });
-    return;
-  }
-
-  if (!authStore.isOrganizer) {
-    router.push({ name: 'Home' });
-    return;
-  }
-
+watch(eventId, (id, _oldId, onCleanup) => {
   resetForm();
-
-  if (newId) {
-    loadEventForEdit(newId);
+  if (id) {
+    groupsRequest?.abort();
+    const request = new AbortController();
+    onCleanup(() => request.abort());
+    void loadEventForEdit(id, request.signal);
+  } else {
+    isLoadingEvent.value = false;
+    void loadCreateGroups();
   }
-});
+}, { immediate: true });
 
 const addTicketType = () => {
   ticketTypes.value.push({
@@ -221,6 +251,14 @@ const showValidationError = (msg: string) => {
 };
 
 const handleSubmit = async () => {
+  if (isLoading.value || isLoadingEvent.value) return;
+  if (!isEditMode.value) {
+    if (groupsLoading.value || groupsError.value || cannotCreate.value) return;
+    if (createGroups.value.length && !createGroups.value.some(org => org.id === organizationId.value)) {
+      showValidationError('Vui lòng chọn nhóm tổ chức.');
+      return;
+    }
+  }
   if (!Number.isInteger(queueActiveLimit.value) || queueActiveLimit.value < 1 || queueActiveLimit.value > 10000) {
     showValidationError('Số người được mua cùng lúc phải là số nguyên từ 1 đến 10000!');
     return;
@@ -291,7 +329,10 @@ const handleSubmit = async () => {
       const { data } = await apiClient.put<ApiResponse>(`/events/${eventId.value}`, payload);
       successMessage.value = data.message;
     } else {
-      const { data } = await apiClient.post<ApiResponse>('/events', payload);
+      const { data } = await apiClient.post<ApiResponse>('/events', {
+        ...payload,
+        ...(organizationId.value ? { organizationId: organizationId.value } : {}),
+      });
       successMessage.value = data.message;
       // Chuyển hướng đến trang chi tiết sự kiện vừa tạo
       if (data.event) {
@@ -311,6 +352,7 @@ const handleSubmit = async () => {
 // Rời trang trước khi hết 1.5s thì huỷ chuyển hướng, tránh bị kéo lại sau khi
 // user đã chuyển sang trang khác.
 onUnmounted(() => {
+  groupsRequest?.abort();
   if (redirectTimer) {
     clearTimeout(redirectTimer);
     redirectTimer = undefined;
@@ -332,7 +374,7 @@ onUnmounted(() => {
         <h1 class="text-3xl sm:text-4xl font-extrabold tracking-tight">{{ isEditMode ? 'Chỉnh sửa sự kiện' : 'Tạo sự kiện mới' }}</h1>
         <p class="mt-2 text-sm text-muted-foreground">Điền thông tin, thời gian tổ chức và các loại vé cho sự kiện của bạn.</p>
       </div>
-      <Card v-if="isLoadingEvent" role="status" aria-label="Đang tải dữ liệu sự kiện">
+      <Card v-if="isLoadingEvent || (!isEditMode && groupsLoading)" role="status" aria-label="Đang tải dữ liệu sự kiện">
         <CardContent class="space-y-6">
           <span class="sr-only">Đang tải dữ liệu sự kiện...</span>
           <div class="space-y-3"><Skeleton class="h-4 w-32" /><Skeleton class="h-10 w-full" /></div>
@@ -343,9 +385,25 @@ onUnmounted(() => {
       </Card>
       <Card v-else>
         <CardContent>
+          <div v-if="!isEditMode && groupsError" class="mb-4 space-y-2">
+            <AppAlert :message="groupsError" type="error" />
+            <Button type="button" variant="outline" size="sm" @click="loadCreateGroups">Thử lại</Button>
+          </div>
+          <AppAlert v-else-if="!isEditMode && cannotCreate" message="Bạn chưa có quyền tạo sự kiện trong nhóm nào." type="error" class="mb-4" />
           <form @submit.prevent="handleSubmit" class="space-y-6">
             <section class="space-y-4" aria-labelledby="general-heading">
               <h2 id="general-heading" class="text-base font-semibold tracking-tight">Thông tin chung</h2>
+              <div v-if="!isEditMode && createGroups.length >= 2" class="space-y-2">
+                <Label for="event-organization">Nhóm tổ chức *</Label>
+                <NativeSelect id="event-organization" v-model="organizationId" required class="w-full">
+                  <NativeSelectOption value="" disabled>Chọn nhóm tổ chức</NativeSelectOption>
+                  <NativeSelectOption v-for="org in createGroups" :key="org.id" :value="org.id">{{ org.name }}</NativeSelectOption>
+                </NativeSelect>
+              </div>
+              <div v-else-if="isEditMode || createGroups.length === 1" class="space-y-2">
+                <Label for="event-organization-name">Nhóm tổ chức</Label>
+                <Input id="event-organization-name" :model-value="isEditMode ? (organizationName || 'Chưa có thông tin nhóm') : createGroups[0]?.name" readonly />
+              </div>
               <div class="space-y-2">
                 <Label for="event-title">Tiêu đề *</Label>
                 <Input id="event-title" v-model="title" required :maxlength="LIMITS.TITLE" placeholder="Nhập tiêu đề sự kiện" />
@@ -452,7 +510,7 @@ onUnmounted(() => {
               </div>
             </section>
             <Separator />
-            <Button type="submit" size="lg" class="w-full" :disabled="isLoading || isLoadingEvent || isUploadingBanner">
+            <Button type="submit" size="lg" class="w-full" :disabled="isLoading || isLoadingEvent || isUploadingBanner || (!isEditMode && (groupsLoading || !!groupsError || cannotCreate))">
               <span v-if="isUploadingBanner">Đang tải ảnh banner...</span>
               <span v-else-if="isLoading">{{ isEditMode ? 'Đang cập nhật...' : 'Đang tạo...' }}</span>
               <span v-else-if="isLoadingEvent">Đang tải dữ liệu sự kiện...</span>

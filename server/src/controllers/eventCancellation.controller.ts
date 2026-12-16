@@ -1,3 +1,4 @@
+import { loadEventWithPermission } from '../utils/orgPermissions';
 import { Request, Response } from 'express';
 import { Prisma } from '@prisma/client';
 import prisma from '../utils/prisma';
@@ -6,23 +7,6 @@ import { runWithDeadlockRetry } from '../utils/deadlockRetry';
 import { releasePromoUsage, returnTicketsToStock } from '../utils/orderInventory';
 import { invalidateEventCache } from '../utils/cache';
 import { CancellationRecipient, sendCancelEventEmails } from '../utils/cancelEventEmail';
-
-async function requireOwner(tx: Prisma.TransactionClient, req: Request) {
-  const event = await tx.event.findUnique({
-    where: { id: req.params.id },
-    select: {
-      id: true, title: true, slug: true, startTime: true, endTime: true,
-      cancelledAt: true, cancelReason: true, organizerId: true,
-    },
-  });
-  if (!event) throw new AppError('Không tìm thấy sự kiện!', 404);
-  const { currentRole, userId } = req.user!;
-  if (currentRole !== 'ADMIN' && (currentRole !== 'ORGANIZER' || event.organizerId !== userId)) {
-    throw new AppError('Bạn không có quyền quản lý việc huỷ và hoàn tiền của sự kiện này!', 403);
-  }
-  const { organizerId, endTime, ...detail } = event;
-  return { event: detail, endTime };
-}
 
 const ordersOfEvent = (eventId: string): Prisma.OrderWhereInput => ({
   tickets: { some: { ticketType: { eventId } } },
@@ -33,11 +17,11 @@ export const cancelEvent = async (req: Request, res: Response) => {
     const reason: string = req.body.reason;
     const { event, recipients, data } = await runWithDeadlockRetry(async tx => {
       await tx.$queryRaw`SELECT id FROM events WHERE id = ${req.params.id} FOR UPDATE`;
-      const { event, endTime } = await requireOwner(tx, req);
+      const event = await loadEventWithPermission(req, req.params.id, 'event.cancel', tx);
       const cancelledAt = new Date();
       const alreadyCancelled = 'Sự kiện đã bị huỷ trước đó!';
       if (event.cancelledAt) throw new AppError(alreadyCancelled, 409);
-      if (endTime <= cancelledAt) throw new AppError('Sự kiện đã kết thúc, không thể huỷ!', 409);
+      if (event.endTime <= cancelledAt) throw new AppError('Sự kiện đã kết thúc, không thể huỷ!', 409);
 
       const claimed = await tx.event.updateMany({
         where: { id: event.id, cancelledAt: null },
@@ -111,7 +95,7 @@ export const cancelEvent = async (req: Request, res: Response) => {
 
 export const listEventRefunds = async (req: Request, res: Response) => {
   try {
-    const { event } = await requireOwner(prisma, req);
+    const event = await loadEventWithPermission(req, req.params.id, 'refund.manage');
     const rows = await prisma.order.findMany({
       where: { ...ordersOfEvent(event.id), refundStatus: { in: ['PENDING', 'REFUNDED'] } },
       orderBy: [{ refundStatus: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
@@ -161,7 +145,7 @@ export const markEventRefunded = async (req: Request, res: Response) => {
   try {
     const data = await runWithDeadlockRetry(async tx => {
       await tx.$queryRaw`SELECT id FROM events WHERE id = ${req.params.id} FOR UPDATE`;
-      const { event } = await requireOwner(tx, req);
+      const event = await loadEventWithPermission(req, req.params.id, 'refund.manage', tx);
       const order = await tx.order.findFirst({
         where: { ...ordersOfEvent(event.id), id: req.params.orderId },
         select: { id: true },

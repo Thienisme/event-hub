@@ -35,6 +35,7 @@ const stamp = Date.now();
 const password = 'MatKhauDaiHon8KyTu';
 const users = [];
 const eventIds = [];
+const organizationIds = new Set();
 const uploadedFiles = [];
 const UPLOAD_PATH = /^\/uploads\/[0-9a-f-]{36}\.webp$/;
 
@@ -105,7 +106,10 @@ async function createEvent(token, bannerUrl) {
     }),
   });
   const body = await res.json().catch(() => null);
-  if (body && body.event) eventIds.push(body.event.id);
+  if (body?.event) {
+    eventIds.push(body.event.id);
+    organizationIds.add(body.event.organizationId);
+  }
   return { status: res.status, body };
 }
 
@@ -269,6 +273,7 @@ async function testBannerUrl(organizer, uploadedUrl) {
 
 async function cleanup() {
   for (const id of eventIds) await prisma.event.delete({ where: { id } }).catch(() => {});
+  await prisma.organization.deleteMany({ where: { id: { in: [...organizationIds] } } });
   await prisma.user.deleteMany({ where: { id: { in: users } } }).catch(() => {});
   // Dọn cả hai nơi để cùng bộ test dùng được với mọi driver.
   await prisma.storedFile.deleteMany({ where: { name: { in: uploadedFiles } } });

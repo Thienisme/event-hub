@@ -1,3 +1,4 @@
+import { loadEventWithPermission } from '../utils/orgPermissions';
 import { Request, Response } from 'express';
 import prisma from '../utils/prisma';
 import { currentQrStep, parseDynamicQr, verifyDynamicQr } from '../utils/dynamicQr';
@@ -14,35 +15,6 @@ import { AppError, handleControllerError } from '../utils/errors';
  *   NOT_CONFIRMED  409  đơn của vé chưa thanh toán (phòng xa: chỉ đơn CONFIRMED mới có QR)
  */
 export type CheckInResult = 'VALID' | 'ALREADY_USED' | 'NOT_FOUND' | 'WRONG_EVENT' | 'NOT_CONFIRMED' | 'QR_EXPIRED' | 'STATIC_QR_NOT_ALLOWED';
-
-/**
- * Tải sự kiện và kiểm tra quyền soát vé: ORGANIZER của chính sự kiện, ADMIN,
- * hoặc nhân viên soát vé được gán cho sự kiện này (bảng `event_staff`, mọi role).
- *
- * Kiểm tra quyền TRƯỚC khi tra mã QR: người không có quyền không được dùng
- * endpoint này để dò xem một mã có tồn tại hay không.
- * Dùng `currentRole` (đọc từ DB) chứ không phải `role` trong JWT. Quyền nhân viên
- * đọc thẳng từ DB mỗi request (không cache) nên gỡ nhân viên là mất quyền ngay.
- */
-async function loadEventForStaff(req: Request) {
-  const userId = req.user!.userId;
-  const event = await prisma.event.findUnique({
-    where: { id: req.params.id },
-    select: {
-      id: true, title: true, organizerId: true, dynamicQrOnly: true,
-      staff: { where: { userId }, select: { userId: true } },
-    },
-  });
-
-  if (!event) throw new AppError('Không tìm thấy sự kiện!', 404);
-
-  const isOwner = event.organizerId === userId && req.user?.currentRole === 'ORGANIZER';
-  if (!isOwner && req.user?.currentRole !== 'ADMIN' && event.staff.length === 0) {
-    throw new AppError('Bạn không có quyền soát vé cho sự kiện này!', 403);
-  }
-
-  return event;
-}
 
 const TICKET_SELECT = {
   id: true,
@@ -67,7 +39,8 @@ const TICKET_SELECT = {
  */
 export const checkInTicket = async (req: Request, res: Response) => {
   try {
-    const event = await loadEventForStaff(req);
+    const event = await loadEventWithPermission(req, req.params.id, 'checkin.scan');
+    // Kiểm quyền trên sự kiện trước khi tra mã QR.
     const qrCode: string = req.body.qrCode;
 
     const parsed = parseDynamicQr(qrCode);
@@ -165,7 +138,7 @@ export const checkInTicket = async (req: Request, res: Response) => {
  */
 export const getCheckInStats = async (req: Request, res: Response) => {
   try {
-    const event = await loadEventForStaff(req);
+    const event = await loadEventWithPermission(req, req.params.id, 'checkin.scan');
     const where = { ticketType: { eventId: event.id }, order: { status: 'CONFIRMED' as const } };
 
     const [total, checkedIn] = await Promise.all([

@@ -54,6 +54,10 @@ router.get('/me', authenticate, async (req: Request, res: Response) => {
         role: true,
         createdAt: true,
         emailVerifiedAt: true,
+        organizationMemberships: {
+          select: { role: true, organization: { select: { id: true, name: true } } },
+          orderBy: [{ createdAt: 'asc' }, { organizationId: 'asc' }],
+        },
       },
     });
 
@@ -67,9 +71,14 @@ router.get('/me', authenticate, async (req: Request, res: Response) => {
       select: { eventId: true },
     });
 
+    const { organizationMemberships, ...profile } = user;
     return res.json({
       message: 'Lấy thông tin tài khoản thành công!',
-      user: { ...user, isCheckInStaff: staffAssignment !== null },
+      user: {
+        ...profile,
+        isCheckInStaff: staffAssignment !== null,
+        organizations: organizationMemberships.map(({ organization, role }) => ({ ...organization, role })),
+      },
     });
   } catch (error) {
     return handleControllerError(res, 'auth.me', error);

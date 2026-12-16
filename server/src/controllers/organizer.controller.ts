@@ -1,28 +1,24 @@
+import { organizationFilter, permissionsForRole } from '../utils/orgPermissions';
 import { Prisma } from '@prisma/client';
 import { Request, Response } from 'express';
 import prisma from '../utils/prisma';
 import { handleControllerError } from '../utils/errors';
 import { parsePagination } from '../utils/pagination';
 
-/**
- * Danh sách sự kiện CỦA TÔI (organizer đang đăng nhập).
- *
- * Không dùng chung endpoint /api/events vì:
- * - endpoint đó là public và không lọc theo người gọi;
- * - ở đây cần thêm số vé đã bán, doanh thu — thứ mà bảng công khai không cần.
- */
+function myEventsWhere(req: Request): Prisma.EventWhereInput {
+  const search = String(req.query.search ?? '').trim();
+  return {
+    ...organizationFilter(req),
+    organization: { members: { some: { userId: req.user!.userId } } },
+    ...(search ? { OR: [{ title: { contains: search } }, { location: { contains: search } }] } : {}),
+  };
+}
+
 export const listMyEvents = async (req: Request, res: Response) => {
   try {
-    const userId = req.user!.userId;
+    const { userId, currentRole } = req.user!;
     const { page, limit, skip } = parsePagination(req.query);
-    const search = String(req.query.search ?? '').trim();
-
-    const where = {
-      organizerId: userId,
-      ...(search
-        ? { OR: [{ title: { contains: search } }, { location: { contains: search } }] }
-        : {}),
-    };
+    const where = myEventsWhere(req);
 
     const [events, total] = await Promise.all([
       prisma.event.findMany({
@@ -41,6 +37,13 @@ export const listMyEvents = async (req: Request, res: Response) => {
           cancelledAt: true,
           cancelReason: true,
           createdAt: true,
+          organization: {
+            select: {
+              id: true,
+              name: true,
+              members: { where: { userId }, select: { role: true } },
+            },
+          },
           ticketTypes: {
             select: {
               id: true,
@@ -65,7 +68,13 @@ export const listMyEvents = async (req: Request, res: Response) => {
     const pendingByEvent = new Map(refunds.map(row => [row.eventId, Number(row.pending)]));
     return res.json({
       message: 'Lấy danh sách sự kiện của bạn thành công!',
-      data: events.map(event => ({ ...event, pendingRefunds: pendingByEvent.get(event.id) ?? 0 })),
+      data: events.map(({ organization: { members, ...organization }, ...event }) => {
+        const myRole = members[0]?.role ?? null;
+        return {
+          ...event, organization, myRole, permissions: permissionsForRole(myRole, currentRole === 'ADMIN'),
+          pendingRefunds: pendingByEvent.get(event.id) ?? 0,
+        };
+      }),
       pagination: { total, page, limit, totalPages: Math.ceil(total / limit) },
     });
   } catch (error) {
@@ -82,21 +91,21 @@ export const listMyEvents = async (req: Request, res: Response) => {
  */
 export const getOrganizerStats = async (req: Request, res: Response) => {
   try {
-    const userId = req.user!.userId;
+    const where = myEventsWhere(req);
 
     const [eventCount, ticketTypeAgg, orderAgg, upcoming] = await Promise.all([
-      prisma.event.count({ where: { organizerId: userId } }),
+      prisma.event.count({ where }),
       prisma.ticketType.aggregate({
-        where: { event: { organizerId: userId } },
+        where: { event: where },
         _sum: { totalQuantity: true, availableQuantity: true },
       }),
       prisma.order.aggregate({
-        where: { status: 'CONFIRMED', tickets: { some: { ticketType: { event: { organizerId: userId } } } } },
+        where: { status: 'CONFIRMED', tickets: { some: { ticketType: { event: where } } } },
         _sum: { totalAmount: true },
         _count: { _all: true },
       }),
       prisma.event.count({
-        where: { organizerId: userId, startTime: { gte: new Date() } },
+        where: { ...where, startTime: { gte: new Date() } },
       }),
     ]);
 

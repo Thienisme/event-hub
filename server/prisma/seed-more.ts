@@ -794,6 +794,28 @@ async function invalidateEventListCache(): Promise<void> {
   }
 }
 
+// Sự kiện thuộc nhóm (docs/ORGANIZATIONS.md): dùng nhóm đầu tiên ban tổ chức làm Chủ nhóm,
+// chưa có thì tạo nhóm riêng theo tên của họ.
+const organizationIdCache = new Map<string, string>();
+async function organizationIdOf(userId: string): Promise<string> {
+  const cached = organizationIdCache.get(userId);
+  if (cached) return cached;
+  const owned = await prisma.organizationMember.findFirst({
+    where: { userId, role: 'OWNER' }, orderBy: { createdAt: 'asc' }, select: { organizationId: true },
+  });
+  let id = owned?.organizationId;
+  if (!id) {
+    const user = await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { fullName: true } });
+    const org = await prisma.organization.create({
+      data: { name: user.fullName.slice(0, 120), members: { create: { userId, role: 'OWNER' } } },
+      select: { id: true },
+    });
+    id = org.id;
+  }
+  organizationIdCache.set(userId, id);
+  return id;
+}
+
 async function main() {
   // 0. Kiểm tra an toàn database đích trước khi chạm vào dữ liệu hay ổ đĩa.
   const rawDbUrl = process.env.DATABASE_URL;
@@ -919,6 +941,7 @@ async function main() {
     }
 
     const organizerId = userIdByEmail.get(input.organizerEmail)!;
+    const organizationId = await organizationIdOf(organizerId);
     const { url: bannerUrl, source } = await resolveBanner(input);
     console.log(`  [${input.category}] ${input.title} -> banner: ${source}`);
 
@@ -934,6 +957,7 @@ async function main() {
           startTime: input.startTime,
           endTime: input.endTime,
           organizerId,
+          organizationId,
           ticketTypes: {
             create: input.tickets.map((t) => ({
               name: t.name,

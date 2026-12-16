@@ -25,6 +25,7 @@ import checkInRoutes from './routes/checkin.routes';
 import paymentRoutes from './routes/payment.routes';
 import promoRoutes from './routes/promo.routes';
 import adminRoutes from './routes/admin.routes';
+import organizationRoutes from './routes/organization.routes';
 import organizerRoutes from './routes/organizer.routes';
 import uploadRoutes from './routes/upload.routes';
 import { UPLOAD_DIR, STORAGE_DRIVER, ensureUploadDir, readStoredImage } from './utils/storage';
@@ -154,6 +155,7 @@ app.use('/api/check-in', checkInRoutes);
 app.use('/api/promo-codes', promoRoutes);
 // Quản trị (chỉ ADMIN) và quản lý sự kiện của bản thân (ORGANIZER/ADMIN).
 app.use('/api/admin', adminRoutes);
+app.use('/api/organizations', organizationRoutes);
 app.use('/api/organizer', organizerRoutes);
 app.use('/api/uploads', uploadRoutes);
 

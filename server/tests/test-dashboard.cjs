@@ -10,6 +10,7 @@ const { PrismaClient } = require('@prisma/client');
 const bcrypt = require('bcryptjs');
 
 const prisma = new PrismaClient();
+const groups = require('./organization-fixtures.cjs').organizationFixtures(prisma);
 const API = process.env.BASE_URL || 'http://localhost:5000/api';
 const G = '\u001b[32m';
 const R = '\u001b[31m';
@@ -55,6 +56,7 @@ async function createEvent(organizerId, title, types, category = 'OTHER') {
     data: {
       slug: `su-kien-${randomUUID()}`, title, location: 'HN', category,
       startTime: new Date(Date.now() + DAY * 5), endTime: new Date(Date.now() + DAY * 6), organizerId,
+      organizationId: await groups.idFor(organizerId),
       ticketTypes: { create: types.map(([name, price, total]) => ({ name, price, totalQuantity: total, availableQuantity: total })) },
     },
     include: { ticketTypes: true },
@@ -210,6 +212,7 @@ async function cleanup() {
   };
   await remove(() => prisma.order.deleteMany({ where: { userId: { in: users } } }));
   for (const id of eventIds) await remove(() => prisma.event.deleteMany({ where: { id } }));
+  await remove(() => groups.cleanup());
   await remove(() => prisma.user.deleteMany({ where: { id: { in: users } } }));
 }
 

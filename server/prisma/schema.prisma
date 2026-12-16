@@ -13,6 +13,13 @@ enum Role {
   ADMIN
 }
 
+enum OrgRole {
+  OWNER
+  MANAGER
+  FINANCE
+  MARKETING
+}
+
 enum EventCategory {
   MUSIC
   SPORTS
@@ -68,6 +75,8 @@ model User {
   transfersSent     TicketTransfer[] @relation("TransferFrom")
   transfersReceived TicketTransfer[] @relation("TransferTo")
   staffAssignments  EventStaff[]
+  organizationMemberships OrganizationMember[] @relation("OrganizationMemberUser")
+  organizationMembersAdded OrganizationMember[] @relation("OrganizationMemberAddedBy")
   eventBroadcasts   EventBroadcast[]
   cancelledEvents Event[] @relation("EventCancelledBy")
   refundedOrders Order[] @relation("OrderRefundedBy")
@@ -100,6 +109,35 @@ model AdminAuditLog {
   @@map("admin_audit_logs")
 }
 
+model Organization {
+  id        String   @id @default(uuid())
+  name      String   @db.VarChar(120)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  members OrganizationMember[]
+  events  Event[]
+
+  @@map("organizations")
+}
+
+model OrganizationMember {
+  organizationId String
+  userId         String
+  role           OrgRole
+  createdAt      DateTime @default(now())
+  addedById      String?
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation("OrganizationMemberUser", fields: [userId], references: [id], onDelete: Cascade)
+  addedBy      User?        @relation("OrganizationMemberAddedBy", fields: [addedById], references: [id], onDelete: SetNull)
+
+  @@id([organizationId, userId])
+  @@index([userId])
+  @@index([addedById])
+  @@map("organization_members")
+}
+
 model Event {
   id          String   @id @default(uuid())
   // Độ dài cột được đặt tường minh thay vì để Prisma mặc định VARCHAR(191).
@@ -125,11 +163,13 @@ model Event {
   cancelReason String? @db.VarChar(500)
   cancelledById String?
   cancelledBy User? @relation("EventCancelledBy", fields: [cancelledById], references: [id], onDelete: SetNull)
-  organizerId String
+  organizerId String // Người tạo sự kiện.
+  organizationId String
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
   organizer   User     @relation("OrganizerEvents", fields: [organizerId], references: [id])
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   ticketTypes TicketType[]
   promoCodes PromoCode[]
   staff       EventStaff[]
@@ -137,6 +177,7 @@ model Event {
 
   @@index([createdAt])
   @@index([category, startTime])
+  @@index([organizationId])
   @@map("events")
 }
 

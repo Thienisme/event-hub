@@ -18,6 +18,8 @@ const ACCOUNTS = [
   { email: 'organizer@eventhub.demo', role: 'ORGANIZER' as const, fullName: 'Saigon Live Events' },
   { email: 'organizer2@eventhub.demo', role: 'ORGANIZER' as const, fullName: 'Hanoi Creative Hub' },
   { email: 'khach@eventhub.demo', role: 'CUSTOMER' as const, fullName: 'Nguyễn Minh Anh' },
+  { email: 'quanly@eventhub.demo', role: 'CUSTOMER' as const, fullName: 'Trần Quản Lý' },
+  { email: 'ketoan@eventhub.demo', role: 'CUSTOMER' as const, fullName: 'Lê Kế Toán' },
 ];
 
 /** Tiền tố tiêu đề sự kiện test cần dọn khi --purge-test. */
@@ -468,10 +470,36 @@ async function main() {
   const org2 = users['organizer2@eventhub.demo'].id;
   const customer = users['khach@eventhub.demo'].id;
 
+  async function demoOrganization(user: { id: string; fullName: string }) {
+    const existing = await prisma.organizationMember.findFirst({
+      where: { userId: user.id, role: 'OWNER', organization: { name: user.fullName } },
+      orderBy: [{ createdAt: 'asc' }, { organizationId: 'asc' }],
+      select: { organizationId: true },
+    });
+    if (existing) return existing.organizationId;
+
+    const organization = await prisma.organization.create({
+      data: { name: user.fullName, members: { create: { userId: user.id, role: 'OWNER' } } },
+      select: { id: true },
+    });
+    return organization.id;
+  }
+
+  const group1 = await demoOrganization(users['organizer@eventhub.demo']);
+  const group2 = await demoOrganization(users['organizer2@eventhub.demo']);
+  for (const [email, role] of [['quanly@eventhub.demo', 'MANAGER'], ['ketoan@eventhub.demo', 'FINANCE']] as const) {
+    const userId = users[email].id;
+    await prisma.organizationMember.upsert({
+      where: { organizationId_userId: { organizationId: group1, userId } },
+      create: { organizationId: group1, userId, role, addedById: org1 },
+      update: { role },
+    });
+  }
+
   // Chay lai duoc: xoa het su kien cua 2 organizer demo + don hang/ve lien quan, trong 1 transaction.
   const demoEventIds = (
     await prisma.event.findMany({
-      where: { organizerId: { in: [org1, org2] } },
+      where: { organizationId: { in: [group1, group2] }, organizerId: { in: [org1, org2] } },
       select: { id: true },
     })
   ).map((e) => e.id);
@@ -507,6 +535,7 @@ async function main() {
         startTime: input.startTime,
         endTime: input.endTime,
         organizerId: input.organizer === 1 ? org1 : org2,
+        organizationId: input.organizer === 1 ? group1 : group2,
         ticketTypes: {
           create: input.tickets.map((t) => ({
             name: t.name,

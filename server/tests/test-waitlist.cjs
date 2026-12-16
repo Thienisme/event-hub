@@ -4,6 +4,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { PrismaClient } = require('@prisma/client');
 const prisma = new PrismaClient();
+const groups = require('./organization-fixtures.cjs').organizationFixtures(prisma);
 const API = process.env.BASE_URL || 'http://localhost:5000/api';
 const outbox = process.env.MAIL_OUTBOX_DIR;
 const stamp = `${Date.now()}-${process.pid}`;
@@ -59,6 +60,7 @@ async function main() {
   const a = await register('a'), b = await register('b'), c = await register('c');
   const event = await prisma.event.create({ data: {
     slug: `wait-${stamp}`, title: `<Sự kiện & ${stamp}>`, location: 'Kiểm thử', organizerId: buyer.id,
+    organizationId: await groups.idFor(buyer.id),
     startTime: new Date(Date.now() + 48 * 3600_000), endTime: new Date(Date.now() + 49 * 3600_000),
     ticketTypes: { create: { name: '<Vé & thường>', price: 100, totalQuantity: 3, availableQuantity: 3 } },
   }, include: { ticketTypes: true } });
@@ -115,6 +117,7 @@ main().catch(error => { console.error(error); process.exitCode = 1; }).finally(a
   const ids = users.map(user => user.id);
   if (ids.length) await prisma.order.deleteMany({ where: { userId: { in: ids } } });
   if (eventId) await prisma.event.delete({ where: { id: eventId } });
+  await groups.cleanup();
   if (ids.length) await prisma.user.deleteMany({ where: { id: { in: ids } } });
   if (outbox) for (const file of await fs.readdir(outbox).catch(() => [])) {
     if (!file.endsWith('.json')) continue;

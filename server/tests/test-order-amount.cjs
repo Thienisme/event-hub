@@ -8,6 +8,7 @@
 require('dotenv').config();
 const { PrismaClient } = require('@prisma/client');
 const prisma = new PrismaClient();
+const groups = require('./organization-fixtures.cjs').organizationFixtures(prisma);
 
 const API = process.env.BASE_URL || 'http://localhost:5000/api';
 
@@ -53,6 +54,7 @@ async function cleanup() {
     await prisma.adminAuditLog
       .deleteMany({ where: { OR: [{ actorId: testUserId }, { targetId: testUserId }] } })
       .catch(() => {});
+    await groups.cleanup();
     await prisma.user.delete({ where: { id: testUserId } }).catch(() => {});
   }
 }
@@ -101,6 +103,7 @@ async function main() {
       startTime: new Date(Date.now() + 86400000),
       endTime: new Date(Date.now() + 90000000),
       organizerId: admin.id,
+      organizationId: await groups.idFor(admin.id),
       ticketTypes: {
         create: [{ name: 'STANDARD', price: 2000000.5, totalQuantity: 200, availableQuantity: 200 }],
       },

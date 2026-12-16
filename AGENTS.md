@@ -26,6 +26,7 @@ Hệ thống bán vé sự kiện: `client/` (Vue 3, Pinia, Tailwind, shadcn-vue
 | Nhân viên soát vé | `server/src/controllers/eventStaff.controller.ts`, `client/src/views/EventStaffView.vue`, `client/src/views/CheckInEventsView.vue`, `server/tests/test-event-staff.cjs` |
 | Khách tham dự, xuất CSV, gửi email | `server/src/controllers/attendee.controller.ts`, `server/src/utils/csv.ts`, `server/src/utils/broadcastEmail.ts`, `server/tests/test-attendees.cjs` |
 | Huỷ sự kiện, ghi nhận hoàn tiền | `server/src/controllers/eventCancellation.controller.ts`, `server/src/utils/cancelEventEmail.ts`, `server/tests/test-cancel-event.cjs` |
+| Nhóm ban tổ chức | `docs/ORGANIZATIONS.md`, `server/src/utils/orgPermissions.ts`, `server/src/controllers/organization.controller.ts`, `server/tests/test-organizations.cjs` |
 | Sự kiện, loại vé | `server/src/controllers/event.controller.ts` |
 | Danh mục, bộ lọc danh sách sự kiện | `server/src/utils/eventFilters.ts`, `client/src/utils/categories.ts`, `client/src/views/HomeView.vue` |
 | Đăng nhập, phân quyền | `server/src/middlewares/auth.middleware.ts`, `server/src/utils/userState.ts` |
@@ -92,6 +93,12 @@ BASE_URL=http://localhost:5055/api npm run test:all   # server ở cổng khác
 ## Kiến trúc
 
 Luồng request: `routes/` gắn middleware theo thứ tự `authenticate` → `authorize` hoặc rate limiter → `validateBody(schema)` → controller. Không có tầng service, logic nghiệp vụ nằm trong controller.
+
+### Nhóm ban tổ chức
+
+- Sự kiện thuộc `organizationId`. `organizerId` lưu người tạo. Quyền quản lý sự kiện đọc trực tiếp từ thành viên nhóm qua `loadEventWithPermission`, ADMIN có mọi quyền và `event_staff` chỉ có quyền soát vé theo sự kiện.
+- Khoá dòng nhóm bằng `FOR UPDATE` trước khi đếm thành viên. Khi hạ quyền hoặc gỡ OWNER, khoá các dòng OWNER, đếm trong JS và dùng `runWithDeadlockRetry` để giữ ít nhất một OWNER.
+- Xem ma trận quyền, API và backfill tại `docs/ORGANIZATIONS.md`. Test `npm run test:organizations` dùng database tạm.
 
 ### Đặt vé và tồn kho
 

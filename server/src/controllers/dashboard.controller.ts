@@ -1,3 +1,4 @@
+import { organizationFilter, rolesWithPermission } from '../utils/orgPermissions';
 import { EventCategory, Prisma } from '@prisma/client';
 import { Request, Response } from 'express';
 import prisma from '../utils/prisma';
@@ -6,9 +7,8 @@ import { AppError, handleControllerError } from '../utils/errors';
 /**
  * GET /api/organizer/dashboard?eventId=&days=7|30|90
  *
- * Bảng điều khiển bán vé của nhà tổ chức đang đăng nhập (ADMIN cũng chỉ thấy sự
- * kiện của chính mình, giống /organizer/events). Không truyền eventId = gộp mọi
- * sự kiện; eventId không phải của mình trả 404 như sự kiện không tồn tại.
+ * Bảng điều khiển bán vé gộp sự kiện thuộc các nhóm có quyền xem doanh thu.
+ * Có thể lọc theo nhóm hoặc sự kiện. Sự kiện ngoài phạm vi trả 404.
  *
  * Quy ước số liệu:
  * - Chỉ tính đơn CONFIRMED. PENDING là vé đang giữ chỗ, chưa thu tiền.
@@ -35,13 +35,28 @@ const num = (value: unknown): number => (value === null || value === undefined ?
 
 export const getSalesDashboard = async (req: Request, res: Response) => {
   try {
-    const organizerId = req.user!.userId;
+    const { userId, currentRole } = req.user!;
     const daysParam = Number(req.query.days);
     const days = (DASHBOARD_RANGES as readonly number[]).includes(daysParam) ? daysParam : 30;
     const eventIdParam = typeof req.query.eventId === 'string' && req.query.eventId.trim() ? req.query.eventId.trim() : null;
 
+    const { organizationId } = organizationFilter(req);
+    const membershipWhere = { userId, role: { in: rolesWithPermission('dashboard.view') } };
+    const memberships = currentRole === 'ADMIN' ? null : await prisma.organizationMember.findMany({
+      where: membershipWhere,
+      select: { organizationId: true },
+    });
+    // ORGANIZER chưa có nhóm vẫn xem được bảng trống (như trước khi có nhóm).
+    if (!eventIdParam && memberships?.length === 0 && currentRole !== 'ORGANIZER') {
+      throw new AppError('Bạn không có quyền xem bảng điều khiển bán vé!', 403);
+    }
+
+    const organizationIds = memberships?.map(m => m.organizationId)
+      .filter(id => !organizationId || id === organizationId);
+    const organizationScope = organizationIds === undefined ? organizationId : { in: organizationIds };
+
     const events = await prisma.event.findMany({
-      where: { organizerId },
+      where: { organizationId: organizationScope },
       orderBy: [{ startTime: 'desc' }, { id: 'asc' }],
       select: { id: true, title: true, category: true, startTime: true, endTime: true },
     });
@@ -56,10 +71,13 @@ export const getSalesDashboard = async (req: Request, res: Response) => {
     const prevStartMs = startMs - days * DAY_MS;
     const dates = Array.from({ length: days }, (_, i) => vnDate(startMs + i * DAY_MS));
 
-    // Phạm vi: mọi sự kiện của tôi, hoặc đúng một sự kiện.
-    const scope = eventIdParam
-      ? Prisma.sql`e.organizerId = ${organizerId} AND e.id = ${eventIdParam}`
-      : Prisma.sql`e.organizerId = ${organizerId}`;
+    const eventScope = { organizationId: organizationScope, ...(eventIdParam ? { id: eventIdParam } : {}) };
+    const sqlOrganizationScope = organizationIds === undefined
+      ? (organizationId ? Prisma.sql`e.organizationId = ${organizationId}` : Prisma.sql`1 = 1`)
+      : (organizationIds.length
+        ? Prisma.sql`e.organizationId IN (${Prisma.join(organizationIds)})`
+        : Prisma.sql`1 = 0`);
+    const scope = eventIdParam ? Prisma.sql`${sqlOrganizationScope} AND e.id = ${eventIdParam}` : sqlOrganizationScope;
 
     // Mỗi đơn CONFIRMED trong phạm vi: số vé của đơn (theo phạm vi) và tổng tiền.
     const perOrder = Prisma.sql`
@@ -103,7 +121,7 @@ export const getSalesDashboard = async (req: Request, res: Response) => {
         ) x
         GROUP BY x.ticketTypeId`,
       prisma.ticketType.findMany({
-        where: { event: { organizerId, ...(eventIdParam ? { id: eventIdParam } : {}) } },
+        where: { event: eventScope },
         select: { id: true, name: true, price: true, totalQuantity: true, eventId: true },
       }),
     ]);

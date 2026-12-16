@@ -1,7 +1,26 @@
 import { NextFunction, Request, Response } from 'express';
 import multer from 'multer';
-import { handleControllerError, logUnexpectedError } from '../utils/errors';
+import prisma from '../utils/prisma';
+import { rolesWithPermission } from '../utils/orgPermissions';
+import { AppError, handleControllerError, logUnexpectedError } from '../utils/errors';
 import { MAX_IMAGE_BYTES, saveImage } from '../utils/storage';
+
+export const checkEventUploadPermission = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { userId, currentRole } = req.user!;
+    if (currentRole === 'ORGANIZER' || currentRole === 'ADMIN') return next();
+
+    const roles = [...new Set([...rolesWithPermission('event.create'), ...rolesWithPermission('event.edit')])];
+    const membership = await prisma.organizationMember.findFirst({
+      where: { userId, role: { in: roles } },
+      select: { userId: true },
+    });
+    if (!membership) throw new AppError('Bạn không có quyền tải ảnh sự kiện!', 403);
+    return next();
+  } catch (error) {
+    return handleControllerError(res, 'checkEventUploadPermission', error);
+  }
+};
 
 /**
  * Multer giữ file trong RAM (tối đa 5MB) để kiểm tra magic bytes TRƯỚC khi ghi

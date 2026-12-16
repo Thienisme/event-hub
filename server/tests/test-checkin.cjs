@@ -9,6 +9,7 @@ const { PrismaClient } = require('@prisma/client');
 const bcrypt = require('bcryptjs');
 
 const prisma = new PrismaClient();
+const groups = require('./organization-fixtures.cjs').organizationFixtures(prisma);
 const API = process.env.BASE_URL || 'http://localhost:5000/api';
 const G = '\u001b[32m';
 const R = '\u001b[31m';
@@ -58,6 +59,7 @@ async function createEvent(organizerId) {
       startTime: new Date(Date.now() + DAY),
       endTime: new Date(Date.now() + DAY * 2),
       organizerId,
+      organizationId: await groups.idFor(organizerId),
       ticketTypes: {
         create: [{ name: 'A', price: 1000, totalQuantity: 50, availableQuantity: 50 }],
       },
@@ -134,10 +136,10 @@ async function main() {
 
   console.log(`\n${D}3. Phân quyền${X}`);
   const denied = await scan(stranger, event, restricted.qrCode);
-  check('organizer khác -> 403', denied.status === 403, `nhận ${denied.status}`);
+  check('organizer khác -> 404', denied.status === 404, `nhận ${denied.status}`);
   check('organizer khác không đánh dấu vé', untouched(await ticketRow(restricted)));
   const deniedCustomer = await scan(customer, event, restricted.qrCode);
-  check('CUSTOMER -> 403', deniedCustomer.status === 403, `nhận ${deniedCustomer.status}`);
+  check('CUSTOMER -> 404', deniedCustomer.status === 404, `nhận ${deniedCustomer.status}`);
   check('CUSTOMER không đánh dấu vé', untouched(await ticketRow(restricted)));
   const byAdmin = await scan(admin, event, restricted.qrCode);
   check('ADMIN quét -> 200 VALID', byAdmin.status === 200 && byAdmin.body?.result === 'VALID');
@@ -178,7 +180,7 @@ async function main() {
     JSON.stringify(stats.body?.data));
   check('vé CONFIRMED còn lại chưa quét', untouched(await ticketRow(unscanned)));
   const forbiddenStats = await request(stranger.token, `/events/${event.id}/check-in/stats`);
-  check('organizer khác xem stats -> 403', forbiddenStats.status === 403, `nhận ${forbiddenStats.status}`);
+  check('organizer khác xem stats -> 404', forbiddenStats.status === 404, `nhận ${forbiddenStats.status}`);
   const missingStats = await request(organizer.token, `/events/${absentEvent.id}/check-in/stats`);
   check('stats sự kiện không tồn tại -> 404', missingStats.status === 404, `nhận ${missingStats.status}`);
 
@@ -222,7 +224,7 @@ async function main() {
   check('QR động khác sự kiện -> WRONG_EVENT', dynamicWrong.status === 409 && dynamicWrong.body?.result === 'WRONG_EVENT');
   const dynamicDenied = await scan(stranger, dynamicEvent, dynamicQr(strict));
   const unknownDenied = await scan(stranger, dynamicEvent, dynamicQr({ id: randomUUID(), qrCode: 'unknown' }));
-  check('người ngoài quét QR động có thật hoặc giả đều -> 403', dynamicDenied.status === 403 && unknownDenied.status === 403);
+  check('người ngoài quét QR động có thật hoặc giả đều -> 404', dynamicDenied.status === 404 && unknownDenied.status === 404);
   await prisma.event.update({ where: { id: dynamicEvent.id }, data: { dynamicQrOnly: true } });
   const staticDenied = await scan(organizer, dynamicEvent, strict.qrCode);
   check('dynamicQrOnly chặn mã tĩnh kèm thông tin vé', staticDenied.status === 409 &&
@@ -256,6 +258,7 @@ async function cleanup() {
   };
   await remove(() => prisma.order.deleteMany({ where: { userId: { in: users } } }));
   for (const id of eventIds) await remove(() => prisma.event.delete({ where: { id } }));
+  await remove(() => groups.cleanup());
   await remove(() => prisma.user.deleteMany({ where: { id: { in: users } } }));
 }
 

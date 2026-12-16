@@ -3,6 +3,11 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { fetchOrganizations, type Organization } from '@/api/organizations';
+import { useAuthStore } from '@/stores/auth';
+import { ORG_ROLE_LABELS } from '@/utils/orgRoles';
 import { Badge } from '@/components/ui/badge';
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -25,6 +30,23 @@ import { APP_TIMEZONE, formatDateTime, formatPrice, getEventPhase } from '../uti
 const router = useRouter();
 const manageStore = useManageStore();
 const toastStore = useToastStore();
+const auth = useAuthStore();
+const organizations = ref<Organization[]>([]);
+const organizationsRequest = new AbortController();
+const canCreate = computed(() => auth.isOrganizer || organizations.value.some(org => org.permissions.includes('event.create')));
+const canViewDashboard = computed(() => auth.isAdmin || organizations.value.some(org => org.permissions.includes('dashboard.view')));
+const hasPermission = (event: ManagedEvent, permission: string) => event.permissions?.includes(permission) ?? false;
+
+const organizationFilter = computed({
+  get: () => manageStore.organizationId,
+  set: (id: string) => {
+    clearTimeout(searchTimer);
+    manageStore.search = searchInput.value;
+    manageStore.organizationId = id;
+    manageStore.page = 1;
+    void manageStore.reload();
+  },
+});
 
 /** Sự kiện đang chờ xác nhận xoá. */
 const pendingDelete = ref<ManagedEvent | null>(null);
@@ -156,11 +178,18 @@ const deleteConfirmMessage = computed(() =>
     : ''
 );
 
-onMounted(() => {
-  manageStore.reload();
+onMounted(async () => {
+  manageStore.organizationId = '';
+  void manageStore.reload();
+  try {
+    organizations.value = await fetchOrganizations(organizationsRequest.signal);
+  } catch (error) {
+    if (!organizationsRequest.signal.aborted) toastStore.error('Không tải được danh sách nhóm.');
+  }
 });
 
 onUnmounted(() => {
+  organizationsRequest.abort();
   clearTimeout(searchTimer);
   manageStore.cancelPending();
 });
@@ -175,19 +204,17 @@ onUnmounted(() => {
         </div>
 
         <div class="flex flex-wrap gap-2">
-          <Button as-child variant="outline" size="sm">
+          <Button v-if="canViewDashboard" as-child variant="outline" size="sm">
             <router-link :to="{ name: 'SalesDashboard' }"><BarChart3 class="size-4" aria-hidden="true" />Bảng điều khiển</router-link>
           </Button>
-          <Button
-            type="button"
-            @click="router.push({ name: 'CreateEvent' })"
-           variant="default" size="sm">
+          <Button v-if="canCreate" type="button" size="sm" @click="router.push({ name: 'CreateEvent' })">
             <Plus class="size-4" aria-hidden="true" /> Tạo sự kiện
           </Button>
         </div>
       </div>
 
       <!-- Thẻ thống kê -->
+      <p v-if="organizationFilter" class="text-sm text-muted-foreground">Thống kê của tất cả nhóm</p>
       <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <Card class="gap-0 p-4">
           <p class="text-xs text-muted-foreground">Sự kiện</p>
@@ -214,8 +241,15 @@ onUnmounted(() => {
       </div>
 
       <!-- Tìm kiếm -->
-      <Card class="shadow-none ring-0 border border-border bg-background rounded-lg gap-0 p-4">
-        <div class="relative">
+      <Card class="shadow-none ring-0 border border-border bg-background rounded-lg gap-3 p-4 sm:flex-row sm:items-end">
+        <div v-if="organizations.length >= 2" class="space-y-2 sm:w-60">
+          <Label for="manage-events-organization">Nhóm tổ chức</Label>
+          <NativeSelect id="manage-events-organization" v-model="organizationFilter" class="w-full">
+            <NativeSelectOption value="">Tất cả nhóm</NativeSelectOption>
+            <NativeSelectOption v-for="org in organizations" :key="org.id" :value="org.id">{{ org.name }}</NativeSelectOption>
+          </NativeSelect>
+        </div>
+        <div class="relative min-w-0 flex-1">
           <Input
             v-model="searchInput"
             type="text"
@@ -236,9 +270,8 @@ onUnmounted(() => {
           :loaded="manageStore.loaded"
           :error="manageStore.errorMessage"
           :empty="manageStore.events.length === 0"
-          empty-title="Bạn chưa có sự kiện nào"
-          empty-description="Tạo sự kiện đầu tiên để bắt đầu bán vé."
-          empty-action-label="+ Tạo sự kiện"
+          :empty-title="organizationFilter || manageStore.search ? 'Không tìm thấy sự kiện phù hợp' : 'Bạn chưa có sự kiện nào'"
+          :empty-action-label="canCreate && !organizationFilter && !manageStore.search ? 'Tạo sự kiện' : ''"
           @retry="manageStore.reload()"
           @empty-action="router.push({ name: 'CreateEvent' })"
         >
@@ -295,6 +328,11 @@ onUnmounted(() => {
                     <span class="line-clamp-1">{{ formatDateTime(event.startTime) }} · {{ event.location }}</span>
                   </p>
 
+                  <div v-if="event.organization" class="mt-2 flex flex-wrap items-center gap-2">
+                    <Badge variant="outline" class="h-auto max-w-full whitespace-normal break-all">{{ event.organization.name }}</Badge>
+                    <span v-if="event.myRole" class="text-xs text-muted-foreground">{{ ORG_ROLE_LABELS[event.myRole] }}</span>
+                  </div>
+
                   <div class="mt-3 flex items-center gap-3">
                     <p class="shrink-0 text-sm tabular-nums text-muted-foreground">
                       <span class="font-medium text-foreground">{{ soldTickets(event) }}</span>
@@ -318,25 +356,25 @@ onUnmounted(() => {
                 </div>
 
                 <div class="flex flex-wrap items-center gap-2 border-t border-border pt-3 sm:col-span-2 lg:col-span-1 lg:flex-nowrap lg:border-t-0 lg:pt-0">
-                  <Button v-if="!event.cancelledAt" as-child variant="outline" size="sm"><router-link
+                  <Button v-if="!event.cancelledAt && hasPermission(event, 'checkin.scan')" as-child variant="outline" size="sm"><router-link
                     :to="{ name: 'CheckIn', params: { id: event.id } }"
                     ><ScanLine class="size-4" aria-hidden="true" />Soát vé</router-link></Button>
 
-                  <Button v-if="!event.cancelledAt" as-child size="sm" variant="outline"><router-link
+                  <Button v-if="!event.cancelledAt && hasPermission(event, 'promo.manage')" as-child size="sm" variant="outline"><router-link
                     :to="{ name: 'PromoCodes', params: { id: event.id } }"
                     ><Percent class="size-4" aria-hidden="true" />Mã giảm giá</router-link></Button>
 
-                  <Button v-if="!event.cancelledAt" as-child size="sm" variant="outline"><router-link
+                  <Button v-if="!event.cancelledAt && hasPermission(event, 'staff.manage')" as-child size="sm" variant="outline"><router-link
                     :to="{ name: 'EventStaff', params: { id: event.id } }"
                     :aria-label="`Nhân viên soát vé ${event.title}`"
                     ><Users class="size-4" aria-hidden="true" />Nhân viên</router-link></Button>
 
-                  <Button as-child size="sm" variant="outline" class="hidden sm:inline-flex"><router-link
+                  <Button v-if="hasPermission(event, 'attendee.view')" as-child size="sm" variant="outline" class="hidden sm:inline-flex"><router-link
                     :to="{ name: 'EventAttendees', params: { id: event.id } }"
                     :aria-label="`Khách tham dự ${event.title}`"
                     ><ClipboardList class="size-4" aria-hidden="true" />Khách tham dự</router-link></Button>
 
-                  <Button v-if="event.cancelledAt" as-child size="sm" variant="outline">
+                  <Button v-if="event.cancelledAt && hasPermission(event, 'refund.manage')" as-child size="sm" variant="outline">
                     <router-link :to="{ name: 'EventRefunds', params: { id: event.id } }">
                       <Undo2 class="size-4" aria-hidden="true" />Hoàn tiền<span v-if="event.pendingRefunds > 0" class="text-xs tabular-nums text-muted-foreground"> · {{ event.pendingRefunds }}</span>
                     </router-link>
@@ -350,19 +388,19 @@ onUnmounted(() => {
                       <DropdownMenuItem as-child>
                         <router-link :to="{ name: 'EventDetail', params: { id: event.slug ?? event.id } }"><Eye class="size-4" aria-hidden="true" />Xem</router-link>
                       </DropdownMenuItem>
-                      <DropdownMenuItem as-child class="sm:hidden">
+                      <DropdownMenuItem v-if="hasPermission(event, 'attendee.view')" as-child class="sm:hidden">
                         <router-link :to="{ name: 'EventAttendees', params: { id: event.id } }"><ClipboardList class="size-4" aria-hidden="true" />Khách tham dự</router-link>
                       </DropdownMenuItem>
-                      <DropdownMenuItem v-if="!event.cancelledAt" as-child>
+                      <DropdownMenuItem v-if="!event.cancelledAt && hasPermission(event, 'event.edit')" as-child>
                         <router-link :to="{ name: 'EditEvent', params: { id: event.id } }"><Pencil class="size-4" aria-hidden="true" />Sửa</router-link>
                       </DropdownMenuItem>
-                      <DropdownMenuItem as-child>
+                      <DropdownMenuItem v-if="hasPermission(event, 'dashboard.view')" as-child>
                         <router-link :to="{ name: 'SalesDashboard', query: { eventId: event.id } }"><BarChart3 class="size-4" aria-hidden="true" />Thống kê bán vé</router-link>
                       </DropdownMenuItem>
-                      <DropdownMenuItem v-if="!event.cancelledAt && phaseOf(event) !== 'ended'" variant="destructive" class="text-destructive" @select="openCancel(event)">
+                      <DropdownMenuItem v-if="!event.cancelledAt && phaseOf(event) !== 'ended' && hasPermission(event, 'event.cancel')" variant="destructive" class="text-destructive" @select="openCancel(event)">
                         <Ban class="size-4" aria-hidden="true" />Huỷ sự kiện
                       </DropdownMenuItem>
-                      <DropdownMenuItem variant="destructive" class="text-destructive" @select="pendingDelete = event"><Trash2 class="size-4" aria-hidden="true" />Xoá</DropdownMenuItem>
+                      <DropdownMenuItem v-if="hasPermission(event, 'event.delete')" variant="destructive" class="text-destructive" @select="pendingDelete = event"><Trash2 class="size-4" aria-hidden="true" />Xoá</DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
                 </div>
