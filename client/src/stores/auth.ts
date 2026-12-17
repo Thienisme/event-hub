@@ -92,7 +92,11 @@ export const useAuthStore = defineStore('auth', () => {
 
   /** Tải lại hồ sơ, trừ khi vừa tải trong `maxAgeMs` (vd F5: router guard vừa gọi xong). */
   function refreshProfile(maxAgeMs = 10_000): Promise<void> {
-    if (user.value && Date.now() - profileFetchedAt < maxAgeMs) return Promise.resolve();
+    // Lượt /auth/me lúc khởi động có thể chưa trả về khi trang đã hiện (mạng chậm):
+    // chờ chính lượt đó thay vì gọi thêm một lượt nữa.
+    if (profileRequest) return profileRequest;
+    if (!user.value) return ensureProfile();
+    if (Date.now() - profileFetchedAt < maxAgeMs) return Promise.resolve();
     return fetchProfile();
   }
 
