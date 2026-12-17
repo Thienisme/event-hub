@@ -1,20 +1,21 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from 'vue';
+import { onMounted, onUnmounted, ref, watch } from 'vue';
 import { RouterLink } from 'vue-router';
 import { CalendarDays, ChevronLeft, ChevronRight, MapPin } from '@lucide/vue';
-import apiClient from '@/api/axios';
-import type { EventItem, EventListResponse } from '@/stores/event';
+import type { EventItem } from '@/stores/event';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { categoryLabel } from '@/utils/categories';
 import { formatEventDateShort, formatPrice } from '@/utils/format';
 import { resolveMediaUrl } from '@/utils/media';
 
+// Trang chủ truyền sẵn các sự kiện sắp diễn ra của trang 1 (cùng dữ liệu với danh sách
+// chính), để khối nổi bật không phải gọi thêm một lượt /events trùng nội dung.
+const props = defineProps<{ source: EventItem[]; loading: boolean }>();
+
 const events = ref<EventItem[]>([]);
-const loading = ref(true);
 const activeIndex = ref(0);
 const failedImages = ref(new Set<string>());
-const controller = new AbortController();
 const autoplayDuration = 6000;
 const paused = ref(false);
 const progressKey = ref(0);
@@ -76,28 +77,20 @@ function priceLabel(event: EventItem): string {
   return min === 0 ? 'Miễn phí' : `Từ ${formatPrice(min)}`;
 }
 
-onMounted(async () => {
+watch(() => props.source, (items) => {
+  const withBanners = items.filter(event => event.bannerUrl);
+  events.value = (withBanners.length ? withBanners : items).slice(0, 3);
+  activeIndex.value = 0;
+  syncAutoplay();
+}, { immediate: true });
+
+onMounted(() => {
   motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
   motionQuery.addEventListener('change', syncAutoplay);
-  try {
-    const response = await apiClient.get<EventListResponse>('/events', {
-      params: { page: 1, limit: 6, status: 'upcoming' },
-      signal: controller.signal,
-    });
-    if (controller.signal.aborted) return;
-    const items = response.data.data;
-    const withBanners = items.filter(event => event.bannerUrl);
-    events.value = (withBanners.length ? withBanners : items).slice(0, 3);
-    syncAutoplay();
-  } catch {
-    events.value = [];
-  } finally {
-    loading.value = false;
-  }
+  syncAutoplay();
 });
 
 onUnmounted(() => {
-  controller.abort();
   stopAutoplay();
   motionQuery?.removeEventListener('change', syncAutoplay);
 });
@@ -105,7 +98,7 @@ onUnmounted(() => {
 
 <template>
   <section
-    v-if="loading || events.length"
+    v-if="props.loading || events.length"
     aria-roledescription="carousel"
     aria-label="Sự kiện nổi bật"
     :aria-busy="loading"
