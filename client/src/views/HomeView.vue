@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, reactive, watch, onUnmounted, nextTick } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { useEventStore, type CategoryCount, type EventHighlights } from '../stores/event';
+import { useEventStore, type CategoryCount, type EventHighlights, type EventItem } from '../stores/event';
 import { useAuthStore } from '../stores/auth';
 import EventCard from '../components/EventCard.vue';
 import FeaturedEvents from '../components/FeaturedEvents.vue';
@@ -167,6 +167,12 @@ const selectedFilters = computed(() => {
 // nên sẽ nháy lên thông báo "Không tìm thấy sự kiện nào" trong tích tắc.
 const loaded = ref(false);
 
+// Khối nổi bật dùng lại kết quả trang 1 "sắp diễn ra" không bộ lọc của danh sách chính
+// (6 sự kiện đầu, cùng thứ tự), thay vì tự gọi /events lần nữa. Giữ bản đã tải để
+// lúc quay lại trang 1 không phải chờ và không hiện nhầm dữ liệu của trang khác.
+const featuredSource = ref<EventItem[]>([]);
+const featuredLoaded = ref(false);
+
 // Giữ controller của request đang bay để huỷ khi có request mới (search/đổi trang).
 let inFlight: AbortController | undefined;
 
@@ -179,6 +185,7 @@ const loadEvents = async () => {
   inFlight = controller;
 
   errorMessage.value = '';
+  const isFeaturedQuery = currentPage.value === 1 && status.value === 'upcoming' && !hasActiveFilters.value;
 
   try {
     const res = await eventStore.fetchEvents(
@@ -193,6 +200,10 @@ const loadEvents = async () => {
     );
 
     if (controller.signal.aborted) return;
+    if (isFeaturedQuery) {
+      featuredSource.value = eventStore.events.slice(0, 6);
+      featuredLoaded.value = true;
+    }
     if (res?.pagination) {
       totalPages.value = res.pagination.totalPages;
       total.value = res.pagination.total;
@@ -204,6 +215,7 @@ const loadEvents = async () => {
     // sự kiện nào", khiến user tưởng hết dữ liệu thay vì biết là mất kết nối.
     errorMessage.value =
       error.response?.data?.message || 'Không tải được danh sách sự kiện!';
+    if (isFeaturedQuery) featuredLoaded.value = true;
   } finally {
     if (!controller.signal.aborted) loaded.value = true;
   }
@@ -305,7 +317,7 @@ onUnmounted(() => {
         </p>
       </header>
 
-      <FeaturedEvents v-if="!hasActiveFilters && status === 'upcoming' && currentPage === 1" />
+      <FeaturedEvents v-if="!hasActiveFilters && status === 'upcoming' && currentPage === 1" :source="featuredSource" :loading="!featuredLoaded" />
 
       <div class="min-w-0 space-y-3 border-y border-border bg-surface py-3">
         <div class="flex min-w-0 items-start gap-2 sm:gap-3">

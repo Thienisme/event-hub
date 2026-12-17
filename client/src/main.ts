@@ -104,6 +104,9 @@ if (dsn) {
         attachProps: false,
         beforeSend: scrubEvent,
         beforeBreadcrumb: scrubBreadcrumb,
+        // Mặc định mỗi lần đổi trang SPA là một phiên mới (2 request: đóng phiên cũ, mở
+        // phiên mới). Chỉ tính một phiên cho mỗi lần tải trang là đủ cho tỉ lệ phiên lỗi.
+        integrations: [Sentry.browserSessionIntegration({ lifecycle: 'page' })],
       });
     })
     .catch(() => {

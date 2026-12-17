@@ -90,7 +90,7 @@ const roleLabel = computed(() => auth.user ? {
 watch(() => auth.user?.fullName, (name) => { fullName.value = name ?? ''; }, { immediate: true });
 async function loadProfile() {
   loading.value = true;
-  try { await auth.fetchProfile(); } finally { loading.value = false; }
+  try { await auth.refreshProfile(); } finally { loading.value = false; }
 }
 onMounted(loadProfile);
 async function saveName() {

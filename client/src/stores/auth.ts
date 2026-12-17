@@ -24,6 +24,8 @@ export const useAuthStore = defineStore('auth', () => {
   const user = ref<User | null>(null);
   const token = ref<string | null>(localStorage.getItem('token'));
   let profileRequest: Promise<void> | null = null;
+  // Thời điểm /auth/me trả về gần nhất, để trang Hồ sơ không gọi lại ngay sau router guard.
+  let profileFetchedAt = 0;
 
   const isAuthenticated = computed(() => !!token.value);
   const isOrganizer = computed(() => user.value?.role === 'ORGANIZER' || user.value?.role === 'ADMIN');
@@ -64,6 +66,7 @@ export const useAuthStore = defineStore('auth', () => {
       const { isCheckInStaff: staffFlag, ...profile } = response.data.user;
       user.value = profile;
       isCheckInStaff.value = staffFlag === true;
+      profileFetchedAt = Date.now();
     } catch (error: any) {
       // Token hỏng/hết hạn hoặc tài khoản không còn -> dọn sạch state, tránh trạng
       // thái "đăng nhập ma". Lỗi mạng hay 5xx thì giữ phiên: server chập chờn không
@@ -85,6 +88,12 @@ export const useAuthStore = defineStore('auth', () => {
       profileRequest = null;
     });
     return profileRequest;
+  }
+
+  /** Tải lại hồ sơ, trừ khi vừa tải trong `maxAgeMs` (vd F5: router guard vừa gọi xong). */
+  function refreshProfile(maxAgeMs = 10_000): Promise<void> {
+    if (user.value && Date.now() - profileFetchedAt < maxAgeMs) return Promise.resolve();
+    return fetchProfile();
   }
 
   async function updateProfile(fullName: string) {
@@ -156,6 +165,7 @@ export const useAuthStore = defineStore('auth', () => {
     changePassword,
     fetchProfile,
     ensureProfile,
+    refreshProfile,
     logout,
     logoutAllDevices,
   };
