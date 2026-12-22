@@ -182,6 +182,8 @@ export const useOrderStore = defineStore('order', () => {
 
   /** Cổng thanh toán đang bật từ GET /payments/providers */
   const paymentProviders = ref<PaymentProvider[]>([]);
+  /** VNPay đang là cổng thử -> hiện thẻ test ở trang thanh toán */
+  const vnpaySandbox = ref(false);
 
   /**
    * Đặt vé. BE dùng distributed lock (Redlock) + transaction, nên có thể trả về:
@@ -200,7 +202,8 @@ export const useOrderStore = defineStore('order', () => {
 
   /** Chỉ hiển thị các cổng thực sự được server bật. */
   async function loadPaymentProviders(): Promise<PaymentProvider[]> {
-    const response = await apiClient.get<{ data: PaymentProvider[] }>('/payments/providers');
+    const response = await apiClient.get<{ data: PaymentProvider[]; vnpaySandbox?: boolean }>('/payments/providers');
+    vnpaySandbox.value = response.data.vnpaySandbox === true;
     paymentProviders.value = response.data.data;
     return paymentProviders.value;
   }
@@ -343,6 +346,7 @@ export const useOrderStore = defineStore('order', () => {
     loading,
     clockOffsetMs,
     paymentProviders,
+    vnpaySandbox,
     createOrder,
     fetchMyOrders,
     fetchOrder,

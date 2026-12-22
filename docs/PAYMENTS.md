@@ -88,7 +88,7 @@ IPN MoMo trả `204` khi nhận.
 | Biến | Ý nghĩa |
 |---|---|
 | `VNPAY_TMN_CODE` 🔒, `VNPAY_HASH_SECRET` 🔒 | Mã website và khoá bí mật VNPay. Thiếu một trong hai thì ẩn cổng VNPay |
-| `VNPAY_PAY_URL` | Mặc định sandbox `https://sandbox.vnpayment.vn/paymentv2/vpcpay.html` |
+| `VNPAY_PAY_URL` | Mặc định sandbox `https://sandbox.vnpayment.vn/paymentv2/vpcpay.html`. Khi là sandbox, `/payments/providers` trả `vnpaySandbox: true` và trang thanh toán hiện thẻ test để sao chép (`VnpayTestCard.vue`); đổi sang cổng thật thì khung tự ẩn |
 | `MOMO_PARTNER_CODE`, `MOMO_ACCESS_KEY`, `MOMO_SECRET_KEY` 🔒 | Khoá MoMo. Thiếu một trong ba thì ẩn cổng MoMo |
 | `MOMO_ENDPOINT` | Mặc định sandbox `https://test-payment.momo.vn/v2/gateway/api/create` |
 | `APP_PUBLIC_URL` | Origin giao diện; trang về sau khi trả tiền là `<APP_PUBLIC_URL>/payment/result?provider=…` |

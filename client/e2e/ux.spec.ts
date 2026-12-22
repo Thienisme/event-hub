@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { apiURL, authorization, availableTicket, loginAs, organizer } from './helpers';
+import { apiURL, authorization, availableTicket, customer, loginAs, organizer } from './helpers';
 
 test('khách chưa đăng nhập chọn vé, đăng ký xong quay lại đúng số vé và được nhắc đơn đang giữ', async ({ page, request }) => {
   const { event, ticket } = await availableTicket(request);
@@ -71,4 +71,32 @@ test('mở form sửa rồi rời đi ngay thì không bị hỏi', async ({ pag
   await expect(page.locator('#event-title')).toHaveValue(event.title);
   await page.getByRole('link', { name: 'Vé của tôi', exact: true }).filter({ visible: true }).click();
   await expect(page).toHaveURL(/\/my-orders$/);
+});
+
+test('chọn VNPay bản thử thì hiện thẻ test và chép sẵn số thẻ khi thanh toán', async ({ page, request, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const { ticket } = await availableTicket(request);
+  const token = await loginAs(page, request, customer);
+  const headers = authorization(token);
+  const created = await request.post(`${apiURL}/orders`, { headers, data: { ticketTypeId: ticket.id, quantity: 1 } });
+  await expect(created).toBeOK();
+  const { order } = await created.json();
+  // Không gọi ra VNPay thật.
+  await page.route('https://sandbox.vnpayment.vn/**', route => route.fulfill({ contentType: 'text/html; charset=utf-8', body: '<h1>Trang VNPay giả</h1>' }));
+  try {
+    await page.goto(`/checkout/${order.id}`);
+    const card = page.getByRole('region', { name: /Thẻ thử nghiệm/ });
+    await page.getByRole('radio', { name: /Thanh toán thử/ }).check();
+    await expect(card).toBeHidden();
+    await page.getByRole('radio', { name: /VNPay/ }).check();
+    await card.getByRole('button', { name: 'Sao chép tên chủ thẻ' }).click();
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('NGUYEN VAN A');
+    await page.evaluate(() => { const write = navigator.clipboard.writeText.bind(navigator.clipboard); navigator.clipboard.writeText = text => { sessionStorage.setItem('copied', text); return write(text); }; });
+    await page.getByRole('button', { name: /^Thanh toán / }).click();
+    await expect(page.getByRole('heading', { name: 'Trang VNPay giả' })).toBeVisible();
+    await page.goto('/');
+    expect(await page.evaluate(() => sessionStorage.getItem('copied'))).toBe('9704198526191432198');
+  } finally {
+    await request.post(`${apiURL}/orders/${order.id}/cancel`, { headers });
+  }
 });

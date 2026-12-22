@@ -7,6 +7,10 @@ export const vnpay = {
   tmnCode: process.env.VNPAY_TMN_CODE || '', secret: process.env.VNPAY_HASH_SECRET || '',
   url: process.env.VNPAY_PAY_URL || 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html',
 };
+/** Cổng thử của VNPay: giao diện hiện thẻ test. Đổi VNPAY_PAY_URL sang cổng thật thì tự tắt. */
+export const isVnpaySandbox = (() => {
+  try { return new URL(vnpay.url).hostname === 'sandbox.vnpayment.vn'; } catch { return false; }
+})();
 export const momo = {
   partnerCode: process.env.MOMO_PARTNER_CODE || '', accessKey: process.env.MOMO_ACCESS_KEY || '',
   secret: process.env.MOMO_SECRET_KEY || '',

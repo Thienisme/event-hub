@@ -2,13 +2,16 @@ import { Request, Response } from 'express';
 import { randomBytes } from 'crypto';
 import { Prisma } from '@prisma/client';
 import prisma from '../utils/prisma';
-import { enabledProviders, PAYMENT_HOLD_MINUTES } from '../config/payment';
+import { enabledProviders, isVnpaySandbox, PAYMENT_HOLD_MINUTES } from '../config/payment';
 import { AppError, handleControllerError } from '../utils/errors';
 import { vnpayUrl, verifyVnpay, Fields } from '../payments/vnpay';
 import { momoUrl, verifyMomo } from '../payments/momo';
 import { completePayment, emailConfirmedOrder, markOrderConfirmed } from '../payments/complete';
 
-export const providers = (_req: Request, res: Response) => res.json({ data: enabledProviders() });
+export const providers = (_req: Request, res: Response) => {
+  const data = enabledProviders();
+  return res.json({ data, vnpaySandbox: isVnpaySandbox && data.includes('VNPAY') });
+};
 export async function payOrder(req: Request, res: Response) {
   try {
     const provider = req.body.provider as 'VNPAY' | 'MOMO';
