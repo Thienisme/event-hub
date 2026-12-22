@@ -13,6 +13,8 @@ import vnpayLogo from '@/assets/payments/vnpay.svg';
 import momoLogo from '@/assets/payments/momo.svg';
 import OfferCard from '@/components/OfferCard.vue';
 import DataState from '@/components/DataState.vue';
+import VnpayTestCard from '@/components/VnpayTestCard.vue';
+import { VNPAY_TEST_CARD } from '@/utils/vnpayTestCard';
 import ConfirmDialog from '@/components/ConfirmDialog.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -127,6 +129,8 @@ async function pay() {
     const provider = free.value ? providers.value.find(p => p !== 'MOCK') : selected.value;
     if (!provider || provider === 'MOCK') await store.confirmOrder(order.value.id);
     else {
+      // Chép trước khi gọi API: trình duyệt chỉ cho chép ngay sau cú bấm. Không chép được thì vẫn thanh toán.
+      if (provider === 'VNPAY' && store.vnpaySandbox && !free.value) void navigator.clipboard?.writeText(VNPAY_TEST_CARD.number).catch(() => {});
       const response = await store.payOrder(order.value.id, provider);
       order.value.paymentStarted = true;
       if (response.data.paymentUrl) {
@@ -172,12 +176,15 @@ async function cancel() {
               <h2 id="payment-heading" class="text-xl font-bold tracking-tight sm:text-2xl">Phương thức thanh toán</h2>
               <p v-if="free" class="rounded-lg border border-border bg-background p-5 text-sm leading-6">Đơn được miễn phí, bấm xác nhận để nhận vé</p>
               <div v-else role="radiogroup" aria-labelledby="payment-heading" class="space-y-3">
-                <label v-for="provider in providers" :key="provider" class="flex min-w-0 cursor-pointer items-start gap-3 rounded-lg border p-5 transition-colors focus-within:ring-2 focus-within:ring-ring" :class="selected === provider ? 'border-foreground bg-muted' : 'border-border bg-background'">
+                <template v-for="provider in providers" :key="provider">
+                <label class="flex min-w-0 cursor-pointer items-start gap-3 rounded-lg border p-5 transition-colors focus-within:ring-2 focus-within:ring-ring" :class="selected === provider ? 'border-foreground bg-muted' : 'border-border bg-background'">
                   <input v-model="selected" type="radio" name="payment-provider" :value="provider" :disabled="busy || promoBusy" class="mt-1 size-4 shrink-0 accent-primary" />
                   <FlaskConical v-if="provider === 'MOCK'" class="mt-1 size-4 shrink-0" aria-hidden="true" />
                   <span class="min-w-0 flex-1"><span class="block font-semibold">{{ methods[provider].name }}</span><span class="mt-1 block break-words text-sm leading-6 text-muted-foreground">{{ methods[provider].description }}</span></span>
                   <span v-if="provider !== 'MOCK'" class="inline-flex shrink-0 self-center items-center rounded-sm bg-white px-1.5 py-1"><img :src="methods[provider].logo" :alt="provider === 'VNPAY' ? 'VNPay' : 'MoMo'" class="h-6 w-auto" /></span>
                 </label>
+                <VnpayTestCard v-if="provider === 'VNPAY' && selected === 'VNPAY' && store.vnpaySandbox" />
+                </template>
                 <p v-if="!providers.length" role="alert" class="text-sm text-danger">Hiện chưa có cổng thanh toán khả dụng. Vui lòng thử lại sau.</p>
               </div>
             </section>

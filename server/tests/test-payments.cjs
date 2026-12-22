@@ -50,6 +50,9 @@ async function main() {
     organizationId: await groups.idFor(user.id),
     startTime: new Date(Date.now() + 86400000), endTime: new Date(Date.now() + 172800000),
     ticketTypes: { create: { name: 'Vé', price: 150000, totalQuantity: 100, availableQuantity: 100 } } }, include: { ticketTypes: true } });
+  const gateways = await api('GET', '/payments/providers');
+  assert.ok(gateways.body.data.includes('VNPAY'));
+  assert.equal(gateways.body.vnpaySandbox, true, 'Cổng mặc định là sandbox thì giao diện phải biết để hiện thẻ test');
   const o = await book(); const p = await pay(o);
   assert.ok(new Date((await read(o.id)).expiresAt) > new Date(o.expiresAt));
   assert.equal((await ipn({ ...callback(p), vnp_SecureHash: 'bad' })).body.RspCode, '97');
