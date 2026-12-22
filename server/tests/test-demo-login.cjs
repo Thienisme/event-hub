@@ -113,6 +113,23 @@ async function main() {
         ticketTypes: [{ name: 'Vé thường', price: 100000, totalQuantity: 10 }],
       }, 201);
       const path = '/events/' + event.id;
+      // Sự kiện khách demo tạo phải vắng mặt ở mọi danh sách công khai.
+      assert.equal(event.isSandbox, true);
+      const seeded = await db.event.create({ data: { slug: 'mau-' + randomUUID(), title: 'Sự kiện thử đăng nhập mẫu', location: 'TP.HCM',
+        category: 'MUSIC', startTime: new Date(Date.now() + 172800000), endTime: new Date(Date.now() + 180000000),
+        organizerId: owner.id, organizationId } });
+      const edit = { title: 'Đã đổi', location: 'TP.HCM', startTime: seeded.startTime, endTime: seeded.endTime };
+      const refused = await api('PUT', '/events/' + seeded.id, tokens.owner, edit, 403);
+      assert.match(refused.message, /Tài khoản demo chỉ sửa được/);
+      await api('PUT', path, tokens.owner, { ...edit, title: 'Sự kiện thử đăng nhập' });
+      const found = await api('GET', '/events?search=' + encodeURIComponent('Sự kiện thử đăng nhập'));
+      assert.ok(found.data.some(e => e.id === seeded.id));
+      assert.ok(!found.data.some(e => e.id === event.id));
+      const highlights = (await api('GET', '/events/highlights')).data;
+      assert.ok(!Object.values(highlights).flat().some(e => e.id === event.id));
+      const mine = await api('GET', '/organizer/events?organizationId=' + organizationId, tokens.owner);
+      assert.equal(mine.data.find(e => e.id === event.id).isSandbox, true);
+      await db.event.delete({ where: { id: seeded.id } });
       const snapshot = () => db.organization.findUnique({ where: { id: organizationId }, include: {
         members: { orderBy: { userId: 'asc' } }, events: { include: { staff: true } },
       } });
@@ -153,6 +170,8 @@ async function main() {
         tickets: { create: { ticketTypeId, qrCode: randomUUID() } } } });
       const guests = await api('GET', path + '/attendees', tokens.owner);
       assert.equal(guests.attendees[0].holderEmail, 'th***@example.com');
+      assert.equal((await api('GET', path + '/broadcasts', tokens.owner)).canSend, true);
+      assert.equal((await api('GET', path + '/broadcasts', tokens.finance)).canSend, false);
       const csv = await api('GET', path + '/attendees/export', tokens.owner);
       assert.ok(csv.includes('th***@example.com') && !csv.includes(email));
 

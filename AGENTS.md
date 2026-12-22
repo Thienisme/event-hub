@@ -114,6 +114,8 @@ Luồng request: `routes/` gắn middleware theo thứ tự `authenticate` → `
 - `updateEvent` đối chiếu loại vé theo `id` và dùng `increment` theo chênh lệch. `ticketTypes` là `undefined` nghĩa là không đụng tới, `[]` nghĩa là xoá hết các loại chưa bán.
 - MySQL từ chối `deleteMany` có điều kiện quan hệ (lỗi 1093): tìm id trước rồi xoá theo id.
 
+- `GET /api/orders/my-orders?status=PENDING|CONFIRMED|closed` lọc ở server; `counts` và `upcomingEvents` luôn tính trên mọi trang. Quy tắc trong `myOrdersFilters` phải khớp `displayStatus` ở `MyOrdersView.vue`.
+
 ### Huỷ sự kiện và hoàn tiền
 
 - `POST /api/events/:id/cancel` chỉ dành cho chủ sự kiện hoặc ADMIN. Transaction huỷ khoá dòng `events` bằng `FOR UPDATE`; `createOrder` khoá user trước rồi giữ `FOR UPDATE` trên cùng dòng sự kiện tới commit để lượt huỷ quét đủ đơn.
@@ -180,7 +182,7 @@ Chi tiết và cách test ở `docs/PAYMENTS.md`. Những điều không đượ
 
 ### Đăng nhập nhanh demo
 
-Khi bật `DEMO_LOGIN_ENABLED=true`, tài khoản `@eventhub.demo` bị che email ngoài miền demo. Route ghi mới qua `authenticate` mặc định bị chặn với tài khoản demo. Muốn cho phép thì thêm đúng phương thức và đường dẫn vào danh sách trong `demoGuard.ts`. Riêng `quantri@eventhub.demo` luôn chỉ đọc, kể cả khi tắt cờ, và không tính vào số admin hoạt động.
+Khi bật `DEMO_LOGIN_ENABLED=true`, tài khoản `@eventhub.demo` bị che email ngoài miền demo. Route ghi mới qua `authenticate` mặc định bị chặn với tài khoản demo. Muốn cho phép thì thêm đúng phương thức và đường dẫn vào danh sách trong `demoGuard.ts`. Riêng `quantri@eventhub.demo` luôn chỉ đọc, kể cả khi tắt cờ, và không tính vào số admin hoạt động. Sự kiện do tài khoản demo tạo có `isSandbox = true`: **mọi truy vấn danh sách công khai phải lọc `isSandbox: false`**, và tài khoản demo chỉ sửa được sự kiện có nhãn này.
 
 ### Xác thực và phân quyền
 
@@ -234,9 +236,15 @@ Khi bật `DEMO_LOGIN_ENABLED=true`, tài khoản `@eventhub.demo` bị che emai
 - Chỉ message của `AppError` được trả nguyên văn cho client. Lỗi Prisma đã biết được `mapPrismaError` chuyển thành 400 hoặc 409.
 - `app.ts` phải giữ `import 'dotenv/config'` ở dòng import đầu tiên.
 
+### SEO
+
+- `/robots.txt` và `/sitemap.xml` do `app.ts` tạo (origin theo `APP_PUBLIC_URL`), chỉ có khi đặt `SERVE_CLIENT_DIR`. Sitemap bỏ sự kiện sandbox, đã huỷ, đã kết thúc. Không chặn `/api` trong robots vì Google cần để dựng trang.
+- Thẻ mô tả/OG trong `client/index.html` là của trang chung; trang sự kiện gỡ chúng rồi chèn thẻ riêng. `/api/*` không tồn tại trả JSON 404.
+
 ### Tải ảnh
 
 - `POST /api/uploads` (ORGANIZER/ADMIN, field `file`) nhận diện ảnh bằng **magic bytes**, encode lại bằng sharp thành WEBP, bỏ metadata, giới hạn 40 triệu pixel và thu nhỏ tối đa 1920×1920. Trả về đường dẫn **tương đối** `/uploads/<uuid>.webp`; client ghép origin qua `resolveMediaUrl`. Không lưu host vào database.
+- `/uploads/<uuid>.webp?w=480|1200` trả ảnh thu nhỏ (giữ trong RAM, tối đa 60 ảnh); bề rộng khác trả ảnh gốc. Thêm cỡ thì sửa `IMAGE_WIDTHS` ở cả `server/src/utils/storage.ts` và `client/src/utils/media.ts`.
 - `STORAGE_DRIVER=disk` (mặc định) ghi vào `UPLOAD_DIR`; `STORAGE_DRIVER=db` lưu ảnh trong database (dùng trên Render vì ổ đĩa không bền).
 - Đổi giới hạn 5MB thì sửa cả `MAX_IMAGE_BYTES` và `MAX_BANNER_BYTES` ở client.
 

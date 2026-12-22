@@ -16,6 +16,7 @@ import { formatPrice, formatDateTime } from '../utils/format';
 interface AdminStats {
   users: number;
   organizers: number;
+  admins: number;
   events: number;
   orders: number;
   confirmedOrders: number;
@@ -118,9 +119,9 @@ onUnmounted(() => inFlight?.abort());
           <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
             <StatTile
               label="Người dùng"
-              :value="((stats?.users ?? 0) + (stats?.organizers ?? 0)).toLocaleString('vi-VN')"
+              :value="((stats?.users ?? 0) + (stats?.organizers ?? 0) + (stats?.admins ?? 0)).toLocaleString('vi-VN')"
               :icon="Users"
-              :caption="`${stats?.users ?? 0} khách hàng · ${stats?.organizers ?? 0} ban tổ chức`"
+              :caption="`${stats?.users ?? 0} khách hàng · ${stats?.organizers ?? 0} ban tổ chức · ${stats?.admins ?? 0} quản trị`"
             />
             <StatTile
               label="Sự kiện"

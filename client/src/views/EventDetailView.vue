@@ -448,7 +448,7 @@ const handleDelete = async () => {
           <p v-if="event.cancelReason" class="mt-1 whitespace-pre-wrap break-words text-sm">{{ event.cancelReason }}</p>
         </div>
       </section>
-      <EventBanner :src="event.bannerUrl" :alt="event.title" class="rounded-lg [&>img]:aspect-video lg:[&>img]:aspect-[21/9]">
+      <EventBanner :src="event.bannerUrl" :alt="event.title" eager class="rounded-lg [&>img]:aspect-video lg:[&>img]:aspect-[21/9]">
         <template #placeholder>
           <div class="flex aspect-[3/1] items-end rounded-sm bg-tone p-6 text-tone-foreground sm:aspect-[4/1] sm:p-10">
             <div class="space-y-2"><span class="inline-flex w-fit items-center gap-1.5 rounded-full bg-tone-soft px-2.5 py-0.5 text-xs font-semibold uppercase tracking-widest text-tone-ink"><span class="size-2 rounded-full bg-tone" aria-hidden="true" />{{ categoryLabel(event.category ?? 'OTHER') }}</span><p class="text-2xl font-extrabold tabular-nums sm:text-4xl">{{ eventDates.banner }}</p></div>

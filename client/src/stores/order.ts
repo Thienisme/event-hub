@@ -115,11 +115,18 @@ export interface ReceivedTicket {
   fromUser: { fullName: string };
 }
 
+/** Mục lọc trong "Vé của tôi"; `closed` = đã huỷ hoặc hết hạn. */
+export type OrderTab = 'all' | 'PENDING' | 'CONFIRMED' | 'closed';
+
 /** GET /orders/my-orders: cùng dạng phân trang với danh sách sự kiện của admin */
 export interface OrderListResponse {
   message: string;
   data: Order[];
   pagination: OrderPagination;
+  /** Số đơn mỗi mục, tính trên mọi trang */
+  counts: Record<OrderTab, number>;
+  /** Số sự kiện sắp tới còn giữ vé, tính trên mọi trang */
+  upcomingEvents: number;
   /** Giờ hiện tại của server (ISO) -> bù lệch đồng hồ cho mã QR động */
   serverTime?: string;
   receivedTickets?: ReceivedTicket[];
@@ -134,7 +141,11 @@ export const useOrderStore = defineStore('order', () => {
     limit: 20,
     totalPages: 0,
   });
+  const counts = ref<Record<OrderTab, number>>({ all: 0, PENDING: 0, CONFIRMED: 0, closed: 0 });
+  const upcomingEvents = ref(0);
   const loading = ref(false);
+  let ordersTab: OrderTab = 'all';
+  let ordersRequestId = 0;
 
   /**
    * Lệch đồng hồ server (ms) = Date.parse(serverTime) - Date.now(), lấy từ
@@ -191,20 +202,26 @@ export const useOrderStore = defineStore('order', () => {
   }
 
   /** BE trả về { message, data, pagination }, mặc định 20 đơn mỗi trang */
-  async function fetchMyOrders(page = 1, limit = 20): Promise<OrderListResponse> {
+  async function fetchMyOrders(page = 1, limit = 20, tab: OrderTab = ordersTab): Promise<OrderListResponse> {
+    // Đổi mục nhanh thì response cũ có thể về sau: chỉ nhận của lượt gọi mới nhất.
+    const requestId = ++ordersRequestId;
+    ordersTab = tab;
     loading.value = true;
     try {
       const response = await apiClient.get<OrderListResponse>('/orders/my-orders', {
-        params: { page, limit },
+        params: { page, limit, ...(tab === 'all' ? {} : { status: tab }) },
       });
+      if (requestId !== ordersRequestId) return response.data;
       orders.value = response.data.data;
       receivedTickets.value = response.data.receivedTickets ?? [];
       pagination.value = response.data.pagination;
+      counts.value = response.data.counts;
+      upcomingEvents.value = response.data.upcomingEvents;
       const serverTime = response.data.serverTime;
       clockOffsetMs.value = serverTime ? Date.parse(serverTime) - Date.now() : 0;
       return response.data;
     } finally {
-      loading.value = false;
+      if (requestId === ordersRequestId) loading.value = false;
     }
   }
 
@@ -287,6 +304,8 @@ export const useOrderStore = defineStore('order', () => {
     receivedTickets,
     transferTicket,
     pagination,
+    counts,
+    upcomingEvents,
     loading,
     clockOffsetMs,
     paymentProviders,

@@ -23,6 +23,8 @@ Script chọn nhóm OWNER lâu nhất, đặt vai trò quản lý và kế toán
 
 ## Giới hạn
 
-Khi bật cờ, mọi tài khoản đuôi `@eventhub.demo` được che email ngoài miền demo trong JSON và CSV. Tuỳ quyền hiện có, có thể đặt và thanh toán vé, dùng phòng chờ và danh sách chờ, chuyển vé trong miền demo, tạo hoặc sửa sự kiện, tải ảnh, quản lý mã giảm giá, soát vé và ghi nhận hoàn tiền.
+Khi bật cờ, mọi tài khoản đuôi `@eventhub.demo` được che email ngoài miền demo trong JSON và CSV. Tuỳ quyền hiện có, có thể đặt và thanh toán vé, dùng phòng chờ và danh sách chờ, chuyển vé trong miền demo, tạo sự kiện thử, tải ảnh, quản lý mã giảm giá, soát vé và ghi nhận hoàn tiền.
+
+Sự kiện tạo bằng tài khoản demo được đánh dấu `isSandbox`: hiện trong **Sự kiện của tôi** nhưng không xuất hiện ở trang chủ, tìm kiếm, danh mục; ai có link vẫn mở được. Tài khoản demo chỉ sửa được các sự kiện này, không sửa được sự kiện mẫu. Nhãn này giữ nguyên khi tắt cờ.
 
 Mặc định chặn các thao tác ghi còn lại, gồm đổi hồ sơ, đổi mật khẩu, đăng xuất mọi thiết bị, gửi email hàng loạt, sửa thành viên hoặc nhân viên, huỷ và xoá sự kiện. Quản trị demo không được ghi và chỉ tìm người dùng theo tên. Hệ thống luôn chặn đăng ký miền demo và bỏ qua thư Brevo gửi tới miền này.

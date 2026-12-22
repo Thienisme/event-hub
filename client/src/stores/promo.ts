@@ -71,12 +71,13 @@ export const usePromoStore = defineStore('promo', () => {
         `/events/${encodeURIComponent(eventId)}/promo-codes`
       );
       codes.value = data.data;
-      loaded.value = true;
     } catch (error: any) {
       errorMessage.value =
         error.response?.data?.message || 'Không tải được danh sách mã giảm giá!';
     } finally {
       loading.value = false;
+      // Lỗi cũng là đã tải xong, nếu không trang kẹt ở khung chờ thay vì hiện lỗi.
+      loaded.value = true;
     }
   }
 

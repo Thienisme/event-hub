@@ -94,7 +94,7 @@ const confirmRemove = async () => {
         </p>
       </header>
 
-      <Card class="gap-4 rounded-lg border border-border bg-background p-5 shadow-none ring-0 sm:p-6">
+      <Card v-if="!staffStore.errorMessage" class="gap-4 rounded-lg border border-border bg-background p-5 shadow-none ring-0 sm:p-6">
         <div class="flex flex-wrap items-baseline justify-between gap-2">
           <h2 class="text-lg font-semibold tracking-tight">Thêm nhân viên</h2>
           <span class="text-sm tabular-nums text-muted-foreground">{{ staffStore.staff.length }} / {{ staffStore.maxStaff }} người</span>

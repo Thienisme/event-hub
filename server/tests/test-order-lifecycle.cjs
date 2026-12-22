@@ -262,6 +262,35 @@ async function cleanup() {
   await prisma.user.deleteMany({ where: { id: { in: users } } }).catch(() => {});
 }
 
+async function testMyOrdersTabs(organizer) {
+  console.log(`\n${D}Mục lọc và số đếm trong "Vé của tôi"${X}`);
+  const buyer = await createUser('tabs');
+  const open = await createEvent(organizer.id);
+  const cancelled = await createEvent(organizer.id);
+  await prisma.event.update({ where: { id: cancelled.id }, data: { cancelledAt: new Date() } });
+  const add = async (event, status, expiresAt = null) => {
+    const { id: ticketTypeId } = await prisma.ticketType.findFirst({ where: { eventId: event.id } });
+    await prisma.order.create({ data: { userId: buyer.id, status, expiresAt, totalAmount: 0, subtotalAmount: 0,
+      tickets: { create: { ticketTypeId, qrCode: status === 'CONFIRMED' ? require('crypto').randomUUID() : null } } } });
+  };
+  await add(open, 'CONFIRMED');
+  await add(open, 'CONFIRMED');
+  await add(open, 'PENDING', new Date(Date.now() + 600_000));
+  await add(open, 'PENDING', new Date(Date.now() - 1000));
+  await add(open, 'CANCELLED');
+  await add(cancelled, 'CONFIRMED');
+  const list = async (query) => (await fetch(`${API}/orders/my-orders?${query}`, {
+    headers: { Authorization: `Bearer ${buyer.token}` } })).json();
+  const all = await list('limit=1');
+  check('số đếm tính trên mọi trang', JSON.stringify(all.counts) === JSON.stringify({ all: 6, PENDING: 1, CONFIRMED: 2, closed: 3 }), JSON.stringify(all.counts));
+  check('một trang vẫn đếm đủ sự kiện sắp tới', all.data.length === 1 && all.upcomingEvents === 1, `nhận ${all.upcomingEvents}`);
+  for (const tab of ['PENDING', 'CONFIRMED', 'closed']) {
+    const page = await list(`status=${tab}`);
+    check(`lọc ${tab} khớp số đếm`, page.data.length === all.counts[tab] && page.pagination.total === all.counts[tab], `nhận ${page.data.length}`);
+  }
+  check('mục lạ -> trả tất cả', (await list('status=constructor')).data.length === 6);
+}
+
 async function main() {
   console.log(`\n${D}Vòng đời đơn hàng${X}`);
   const owner = await createUser('owner');
@@ -273,6 +302,7 @@ async function main() {
   await testRaces(owner, organizer);
   await testPerUserLimit(organizer);
   await testProductionGuard(owner, organizer);
+  await testMyOrdersTabs(organizer);
 
   await cleanup();
   await prisma.$disconnect();

@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { categoryLabel } from '@/utils/categories';
 import { formatEventDateShort, formatPrice } from '@/utils/format';
-import { resolveMediaUrl } from '@/utils/media';
+import { mediaSrcset, resolveMediaUrl } from '@/utils/media';
 
 // Trang chủ truyền sẵn các sự kiện sắp diễn ra của trang 1 (cùng dữ liệu với danh sách
 // chính), để khối nổi bật không phải gọi thêm một lượt /events trùng nội dung.
@@ -124,6 +124,9 @@ onUnmounted(() => {
       >
         <img
           v-if="event.bannerUrl && !failedImages.has(event.id)"
+          :fetchpriority="index === 0 ? 'high' : 'low'"
+          sizes="100vw"
+          :srcset="mediaSrcset(event.bannerUrl)"
           :src="resolveMediaUrl(event.bannerUrl) ?? undefined"
           alt=""
           class="absolute inset-0 h-full w-full object-cover"

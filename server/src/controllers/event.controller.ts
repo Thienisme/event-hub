@@ -1,3 +1,4 @@
+import { isRestrictedDemo } from '../config/demo';
 import { loadEventWithPermission } from '../utils/orgPermissions';
 import { resolveEventOrganization } from '../utils/organizations';
 import { runWithDeadlockRetry } from '../utils/deadlockRetry';
@@ -72,6 +73,7 @@ export const createEvent = async (req: Request, res: Response) => {
       return res.status(400).json({ message: 'Vui lòng nhập đầy đủ các trường bắt buộc!' });
     }
 
+    const isSandbox = isRestrictedDemo(req.user?.email ?? '');
     const create = () => runWithDeadlockRetry(async tx => {
       const organizationId = await resolveEventOrganization(req, tx, req.body.organizationId);
       return tx.event.create({
@@ -89,6 +91,7 @@ export const createEvent = async (req: Request, res: Response) => {
           endTime: new Date(endTime),
           organizerId,
           organizationId,
+          isSandbox,
           ticketTypes: ticketTypes && ticketTypes.length > 0 ? {
             create: ticketTypes.map((ticket: { name: string; price: number; totalQuantity: number; saleStart?: string | null; saleEnd?: string | null }) => ({
               name: ticket.name,
@@ -119,7 +122,9 @@ export const createEvent = async (req: Request, res: Response) => {
     await invalidateEventList();
 
     return res.status(201).json({
-      message: 'Tạo sự kiện thành công!',
+      message: isSandbox
+        ? 'Tạo sự kiện thành công! Sự kiện tạo bằng tài khoản demo không hiện trên trang chủ.'
+        : 'Tạo sự kiện thành công!',
       event: newEvent,
     });
   } catch (error) {
@@ -147,6 +152,7 @@ export const getEvents = async (req: Request, res: Response) => {
       const now = new Date();
       const whereCondition: Prisma.EventWhereInput = {
         cancelledAt: null,
+        isSandbox: false,
         category: filters.category,
         location: filters.location ? { contains: filters.location } : undefined,
         startTime: filters.from || filters.to ? { gte: filters.from, lte: filters.to } : undefined,
@@ -199,7 +205,7 @@ export const getEventCategories = async (_req: Request, res: Response) => {
     const { value } = await cacheGetOrLoad(`events:list:v${version}:categories`, async () => {
       const groups = await prisma.event.groupBy({
         by: ['category'],
-        where: { cancelledAt: null, endTime: { gt: new Date() } },
+        where: { cancelledAt: null, isSandbox: false, endTime: { gt: new Date() } },
         _count: { _all: true },
       });
       const counts = new Map(groups.map(group => [group.category, group._count._all]));
@@ -219,7 +225,7 @@ export const getEventHighlights = async (_req: Request, res: Response) => {
       const weekEnd = new Date(now.getTime() + 7 * 86400000);
       // Demo nhỏ: chỉ đọc tối đa 200 sự kiện chưa kết thúc mới nhất rồi lọc bằng JS.
       const events = await prisma.event.findMany({
-        where: { cancelledAt: null, endTime: { gt: now } },
+        where: { cancelledAt: null, isSandbox: false, endTime: { gt: now } },
         take: 200,
         orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
         include: PUBLIC_EVENT_INCLUDE,
@@ -253,6 +259,18 @@ export const getEventHighlights = async (_req: Request, res: Response) => {
   } catch (error) {
     return handleControllerError(res, 'getEventHighlights', error);
   }
+};
+
+/** Sự kiện công khai sắp diễn ra cho sitemap.xml. */
+export const loadSitemapEvents = async () => {
+  const version = await getListVersion();
+  const { value } = await cacheGetOrLoad(`events:list:v${version}:sitemap`, () => prisma.event.findMany({
+    where: { cancelledAt: null, isSandbox: false, endTime: { gt: new Date() } },
+    select: { slug: true, updatedAt: true },
+    orderBy: { startTime: 'asc' },
+    take: 1000,
+  }));
+  return value;
 };
 
 // Slug chỉ tra ID; mọi đường đọc dùng chung cache theo ID để vô hiệu nhất quán.
@@ -298,6 +316,10 @@ export const updateEvent = async (req: Request, res: Response) => {
       | undefined = req.body.ticketTypes;
 
     const event = await loadEventWithPermission(req, id, 'event.edit');
+    // Sự kiện mẫu hiện công khai: khách dùng thử không được đổi nội dung.
+    if (!event.isSandbox && isRestrictedDemo(req.user?.email ?? '')) {
+      throw new AppError('Tài khoản demo chỉ sửa được sự kiện do tài khoản demo tạo!', 403);
+    }
     const existingEvent = { ...event, ticketTypes: await prisma.ticketType.findMany({ where: { eventId: id } }) };
 
     if (existingEvent.cancelledAt) throw new AppError('Sự kiện đã bị huỷ!', 409);

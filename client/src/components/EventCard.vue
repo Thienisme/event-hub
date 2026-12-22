@@ -51,7 +51,7 @@ const serial = computed(() => String(parseInt(props.event.id.replace(/[^0-9a-f]/
   <router-link :to="`/events/${event.slug ?? event.id}`" :data-tone="event.category || undefined" class="group block h-full min-w-0 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface">
     <article class="paper ticket-notch flex h-full flex-col transition-transform duration-200 motion-safe:group-hover:-translate-y-1" style="--cut: calc(100% - 4.5rem)">
       <div class="relative aspect-video overflow-hidden bg-muted">
-        <EventBanner :src="event.bannerUrl" :alt="event.title" class="[&>*]:transition-transform [&>*]:duration-300 motion-safe:[&>*]:group-hover:scale-[1.03] motion-reduce:[&>*]:transform-none motion-reduce:[&>*]:transition-none [&>div]:bg-none [&>div]:bg-muted [&>div>span]:sr-only" />
+        <EventBanner :src="event.bannerUrl" :alt="event.title" sizes="(min-width: 768px) 350px, 100vw" class="[&>*]:transition-transform [&>*]:duration-300 motion-safe:[&>*]:group-hover:scale-[1.03] motion-reduce:[&>*]:transform-none motion-reduce:[&>*]:transition-none [&>div]:bg-none [&>div]:bg-muted [&>div>span]:sr-only" />
         <span
           v-if="status"
           class="absolute right-3 top-3 max-w-[calc(100%-1.5rem)] -rotate-6 rounded-sm border-2 bg-paper/95 px-2 py-1 font-mono text-[11px] font-bold uppercase tracking-widest"

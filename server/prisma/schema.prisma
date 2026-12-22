@@ -163,6 +163,8 @@ model Event {
   cancelReason String? @db.VarChar(500)
   cancelledById String?
   cancelledBy User? @relation("EventCancelledBy", fields: [cancelledById], references: [id], onDelete: SetNull)
+  // Tạo bằng tài khoản demo: không hiện ở danh sách công khai.
+  isSandbox   Boolean  @default(false)
   organizerId String // Người tạo sự kiện.
   organizationId String
   createdAt   DateTime @default(now())

@@ -275,10 +275,11 @@ export const updateUserStatus = async (req: Request, res: Response) => {
  */
 export const getAdminStats = async (req: Request, res: Response) => {
   try {
-    const [userCount, organizerCount, eventCount, orderCount, revenueAgg, recentOrders] =
+    const [userCount, organizerCount, adminCount, eventCount, orderCount, revenueAgg, recentOrders] =
       await Promise.all([
         prisma.user.count({ where: { role: 'CUSTOMER' } }),
         prisma.user.count({ where: { role: 'ORGANIZER' } }),
+        prisma.user.count({ where: { role: 'ADMIN' } }),
         prisma.event.count(),
         prisma.order.count(),
         prisma.order.aggregate({
@@ -304,6 +305,7 @@ export const getAdminStats = async (req: Request, res: Response) => {
       data: {
         users: userCount,
         organizers: organizerCount,
+        admins: adminCount,
         events: eventCount,
         orders: orderCount,
         confirmedOrders: revenueAgg._count._all,

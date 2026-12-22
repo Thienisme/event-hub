@@ -12,7 +12,7 @@ import express, { Request, Response } from 'express';
 import cors from 'cors';
 import path from 'path';
 import { readFileSync } from 'fs';
-import { loadEventDetail } from './controllers/event.controller';
+import { loadEventDetail, loadSitemapEvents } from './controllers/event.controller';
 import { escapeHtml } from './utils/mailer';
 import helmet from 'helmet';
 import prisma from './utils/prisma';
@@ -28,7 +28,7 @@ import adminRoutes from './routes/admin.routes';
 import organizationRoutes from './routes/organization.routes';
 import organizerRoutes from './routes/organizer.routes';
 import uploadRoutes from './routes/upload.routes';
-import { UPLOAD_DIR, STORAGE_DRIVER, ensureUploadDir, readStoredImage } from './utils/storage';
+import { UPLOAD_DIR, STORAGE_DRIVER, ensureUploadDir, readResizedImage, readStoredImage } from './utils/storage';
 import { startEventReminderJob } from './jobs/eventReminder.job';
 import { startRefreshTokenCleanupJob } from './jobs/refreshTokenCleanup.job';
 import { startExpireOrdersJob } from './jobs/expireOrders.job';
@@ -104,6 +104,24 @@ app.use(express.json());
 //   (khác cổng với API) không hiển thị được ảnh.
 // - CSP chặn mọi script: lỡ có file lạ lọt vào thư mục thì trình duyệt cũng
 //   không chạy được gì trên domain của mình.
+app.get('/uploads/:name', async (req, res, next) => {
+  if (req.query.w === undefined) { next(); return; }
+  try {
+    const image = await readResizedImage(req.params.name, req.query.w);
+    if (!image) { next(); return; }
+    res.set({
+      'Content-Type': 'image/webp',
+      'Cache-Control': 'public, max-age=2592000, immutable',
+      'Cross-Origin-Resource-Policy': 'cross-origin',
+      'Content-Security-Policy': "default-src 'none'; sandbox",
+    });
+    res.send(image);
+  } catch (error) {
+    // Không thu nhỏ được thì vẫn trả ảnh gốc.
+    logUnexpectedError('resizeImage', error);
+    next();
+  }
+});
 if (STORAGE_DRIVER === 'db') {
   app.get('/uploads/:name', async (req, res, next) => {
     try {
@@ -194,24 +212,51 @@ app.get('/api/health', async (req: Request, res: Response) => {
   }
 });
 
+app.use('/api', (_req, res) => { res.status(404).json({ message: 'Không tìm thấy API!' }); });
+
 if (clientDir) {
+  const publicOrigin = process.env.APP_PUBLIC_URL || 'http://localhost:5173';
+  // Không chặn /api và /assets: Google cần chúng để dựng trang.
+  app.get('/robots.txt', (_req, res) => {
+    res.type('text/plain').send(['User-agent: *', 'Disallow: /admin', 'Disallow: /my-', 'Disallow: /checkout/',
+      'Disallow: /profile', 'Disallow: /organizations', '', `Sitemap: ${new URL('/sitemap.xml', publicOrigin)}`, ''].join('\n'));
+  });
+  app.get('/sitemap.xml', async (_req, res, next) => {
+    try {
+      const events = await loadSitemapEvents();
+      const urls = [
+        ...['/', '/faq', '/terms', '/privacy'].map(page => ({ page, lastmod: '' })),
+        ...events.map(event => ({ page: `/events/${event.slug}`, lastmod: new Date(event.updatedAt).toISOString() })),
+      ].map(({ page, lastmod }) => `<url><loc>${escapeHtml(new URL(page, publicOrigin).toString())}</loc>${lastmod && `<lastmod>${lastmod}</lastmod>`}</url>`);
+      res.type('application/xml').send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`);
+    } catch (error) {
+      next(error);
+    }
+  });
   const indexHtml = readFileSync(path.join(clientDir, 'index.html'), 'utf8');
   app.get('/events/:idOrSlug', async (req, res) => {
     res.setHeader('Cache-Control', 'no-cache');
     try {
       const { value: event } = await loadEventDetail(req.params.idOrSlug);
-      if (!event) { res.type('html').send(indexHtml); return; }
+      // Sự kiện thử của khách demo: không tạo bản xem trước và không cho lập chỉ mục.
+      if (event?.isSandbox) res.setHeader('X-Robots-Tag', 'noindex');
+      if (!event || event.isSandbox) { res.type('html').send(indexHtml); return; }
       const origin = process.env.APP_PUBLIC_URL || 'http://localhost:5173';
       const metadata: Record<string, string> = {
         'og:title': event.title,
         'og:description': (event.description || '').replace(/[\r\n]+/g, ' ').slice(0, 200),
         'og:url': new URL(`/events/${event.slug ?? event.id}`, origin).toString(),
         'og:type': 'website',
+        'og:site_name': 'EventHub',
       };
+      const description = metadata['og:description'] || `${event.title} – ${event.location}`;
       if (event.bannerUrl) metadata['og:image'] = new URL(event.bannerUrl, origin).toString();
       const tags = Object.entries(metadata).map(([key, value]) => `<meta property="${key}" content="${escapeHtml(value)}">`).join('\n')
+        + `\n<meta name="description" content="${escapeHtml(description)}">`
         + '\n<meta name="twitter:card" content="summary_large_image">';
-      const html = indexHtml.replace(/<title[^>]*>[\s\S]*?<\/title>/i, () => `<title>${escapeHtml(event.title)}</title>`)
+      // Bỏ thẻ mô tả chung của trang chủ để không bị trùng với thẻ của sự kiện.
+      const html = indexHtml.replace(/\s*<meta (?:name="(?:description|twitter:card)"|property="og:[^"]*")[^>]*>/gi, '')
+        .replace(/<title[^>]*>[\s\S]*?<\/title>/i, () => `<title>${escapeHtml(event.title)}</title>`)
         .replace(/<\/head>/i, () => `${tags}\n</head>`);
       res.type('html').send(html);
     } catch (error) {

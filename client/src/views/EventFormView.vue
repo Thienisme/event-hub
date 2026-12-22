@@ -390,7 +390,7 @@ onUnmounted(() => {
             <Button type="button" variant="outline" size="sm" @click="loadCreateGroups">Thử lại</Button>
           </div>
           <AppAlert v-else-if="!isEditMode && cannotCreate" message="Bạn chưa có quyền tạo sự kiện trong nhóm nào." type="error" class="mb-4" />
-          <form @submit.prevent="handleSubmit" class="space-y-6">
+          <form v-if="isEditMode || !cannotCreate" @submit.prevent="handleSubmit" class="space-y-6">
             <section class="space-y-4" aria-labelledby="general-heading">
               <h2 id="general-heading" class="text-base font-semibold tracking-tight">Thông tin chung</h2>
               <div v-if="!isEditMode && createGroups.length >= 2" class="space-y-2">

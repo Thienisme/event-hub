@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import TicketDate from '@/components/TicketDate.vue';
 import { categoryLabel } from '@/utils/categories';
-import { resolveMediaUrl } from '@/utils/media';
+import { mediaSrcset, resolveMediaUrl } from '@/utils/media';
 import OrderStatusBadge from '@/components/OrderStatusBadge.vue';
-import { ref, computed, nextTick, onMounted, onUnmounted } from 'vue';
+import { ref, computed, nextTick, watch, onMounted, onUnmounted } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 import { useOrderStore } from '../stores/order';
-import type { Order, OrderStatus, OrderTicket, ReceivedTicket } from '../stores/order';
+import type { Order, OrderStatus, OrderTab, OrderTicket, ReceivedTicket } from '../stores/order';
 import { useAuthStore } from '../stores/auth';
 import { useToastStore } from '../stores/toast';
 import { formatPrice, formatDateTime } from '../utils/format';
@@ -29,6 +29,7 @@ const authStore = useAuthStore();
 const toastStore = useToastStore();
 
 const errorMessage = ref('');
+const activeTab = ref<OrderTab>('all');
 
 // Xem ghi chú ở HomeView: thiếu cờ này thì lần render đầu (trước onMounted)
 // sẽ nháy lên "Bạn chưa có vé nào" dù user đang có đơn.
@@ -37,7 +38,7 @@ const loaded = ref(false);
 const loadOrders = async (page?: number, limit?: number) => {
   errorMessage.value = '';
   try {
-    await orderStore.fetchMyOrders(page, limit);
+    await orderStore.fetchMyOrders(page, limit, activeTab.value);
   } catch (error: any) {
     const status = error.response?.status;
 
@@ -165,6 +166,10 @@ const handleCancel = async () => {
     const response = await orderStore.cancelOrder(order.id);
     cancelTarget.value = null;
     toastStore.success(response.message || 'Đã huỷ đơn hàng!');
+    // Số đếm mỗi mục đổi theo; ở mục "Chờ thanh toán" đơn vừa huỷ cũng rời danh sách.
+    const { page, limit } = orderStore.pagination;
+    await loadOrders(page, limit);
+    if (!orderStore.orders.length && page > 1) await loadOrders(page - 1, limit);
   } catch (error: any) {
     cancelTarget.value = null;
     await handleActionError(error, 'Huỷ đơn thất bại, vui lòng thử lại!');
@@ -253,8 +258,8 @@ const upcomingOrders = computed(() => orderStore.orders
   .sort((a, b) => new Date(eventOf(a)!.startTime).getTime() - new Date(eventOf(b)!.startTime).getTime()));
 const nextOrder = computed(() => upcomingOrders.value[0]);
 const summary = computed(() => {
-  const upcoming = new Set(upcomingOrders.value.map(order => eventOf(order)?.slug ?? `${eventOf(order)?.title}|${eventOf(order)?.startTime}`)).size;
-  const pending = orderStore.orders.filter(order => displayStatus(order) === 'PENDING').length;
+  const upcoming = orderStore.upcomingEvents;
+  const pending = orderStore.counts.PENDING;
   return [upcoming ? `${upcoming} sự kiện sắp tới` : '', pending ? `${pending} đơn chờ thanh toán` : ''].filter(Boolean).join(' · ');
 });
 const nextCountdown = computed(() => {
@@ -263,7 +268,10 @@ const nextCountdown = computed(() => {
   const today = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
   if (today.format(start) === today.format(now.value)) return 'Hôm nay';
   const hours = (start.getTime() - now.value) / 3600000;
-  return hours < 24 ? `còn ${Math.ceil(hours)} giờ` : `còn ${Math.ceil(hours / 24)} ngày`;
+  if (hours < 24) return `còn ${Math.ceil(hours)} giờ`;
+  // Đếm theo ngày trên lịch Việt Nam (UTC+7, không đổi giờ mùa), không làm tròn số giờ.
+  const dayIndex = (time: number) => Math.floor((time + 7 * 3600000) / 86400000);
+  return `còn ${dayIndex(start.getTime()) - dayIndex(now.value)} ngày`;
 });
 const revealNextQr = async () => {
   if (!nextOrder.value) return;
@@ -276,18 +284,14 @@ const expandedOrders = ref<Record<string, boolean>>({});
 const defaultExpandedId = computed(() => nextOrder.value?.id);
 const isQrExpanded = (id: string) => expandedOrders.value[id] ?? id === defaultExpandedId.value;
 const toggleQr = (id: string) => { expandedOrders.value[id] = !isQrExpanded(id); };
-const activeTab = ref('all');
-const matchesTab = (order: Order, tab: string) => {
-  const status = displayStatus(order);
-  return tab === 'all' || (tab === 'closed' ? status === 'CANCELLED' || status === 'EXPIRED' : status === tab);
-};
-const statusTabs = computed(() => [
+// Lọc và đếm ở server để đúng trên mọi trang, không chỉ trang đang xem.
+watch(activeTab, () => loadOrders(1, orderStore.pagination.limit));
+const statusTabs = computed(() => ([
   { value: 'all', label: 'Tất cả' },
   { value: 'PENDING', label: 'Chờ thanh toán' },
   { value: 'CONFIRMED', label: 'Đã xác nhận' },
   { value: 'closed', label: 'Đã huỷ/Hết hạn' },
-].map(tab => ({ ...tab, count: orderStore.orders.filter(order => matchesTab(order, tab.value)).length })));
-const visibleOrders = computed(() => orderStore.orders.filter(order => matchesTab(order, activeTab.value)));
+] as const).map(tab => ({ ...tab, count: orderStore.counts[tab.value] })));
 const copyOrderId = async (id: string) => {
   try {
     await navigator.clipboard.writeText(id);
@@ -341,7 +345,6 @@ const copyOrderId = async (id: string) => {
             {{ tab.label }} <span class="text-muted-foreground tabular-nums">{{ tab.count }}</span>
           </TabsTrigger>
         </TabsList>
-        <p v-if="orderStore.pagination.totalPages > 1" class="text-xs text-muted-foreground">Số đếm tính trên các đơn của trang này.</p>
         <TabsContent :value="activeTab" class="min-w-0 space-y-5">
           <div v-if="orderStore.loading || !loaded" role="status" aria-label="Đang tải vé" class="space-y-5">
             <div v-for="n in 3" :key="n" class="grid rounded-lg border bg-background sm:grid-cols-[176px_minmax(0,1fr)_200px]">
@@ -355,9 +358,9 @@ const copyOrderId = async (id: string) => {
             <div><h2 class="font-semibold">Không tải được danh sách vé</h2><p class="mt-2 break-words text-sm text-muted-foreground">{{ errorMessage }}</p></div>
             <Button @click="loadOrders(orderStore.pagination.page, orderStore.pagination.limit)">Thử lại</Button>
           </Card>
-          <Card v-else-if="visibleOrders.length === 0" class="shadow-none ring-0 border border-border bg-background items-center rounded-lg px-5 py-12 text-center">
-            <div><h2 class="text-lg font-semibold tracking-tight">{{ orderStore.orders.length === 0 ? (orderStore.receivedTickets.length ? 'Bạn chưa mua vé nào' : 'Bạn chưa có vé nào') : 'Không có đơn nào ở mục này' }}</h2>
-              <p class="mt-2 text-sm text-muted-foreground">{{ orderStore.orders.length === 0 ? 'Vé đã đặt sẽ xuất hiện ở đây.' : 'Chọn mục khác để xem các đơn đã đặt.' }}</p></div>
+          <Card v-else-if="orderStore.orders.length === 0" class="shadow-none ring-0 border border-border bg-background items-center rounded-lg px-5 py-12 text-center">
+            <div><h2 class="text-lg font-semibold tracking-tight">{{ orderStore.counts.all === 0 ? (orderStore.receivedTickets.length ? 'Bạn chưa mua vé nào' : 'Bạn chưa có vé nào') : 'Không có đơn nào ở mục này' }}</h2>
+              <p class="mt-2 text-sm text-muted-foreground">{{ orderStore.counts.all === 0 ? 'Vé đã đặt sẽ xuất hiện ở đây.' : 'Chọn mục khác để xem các đơn đã đặt.' }}</p></div>
             <Button @click="router.push({ name: 'Home' })">Khám phá sự kiện</Button>
           </Card>
           <div v-else class="space-y-5">
@@ -370,10 +373,10 @@ const copyOrderId = async (id: string) => {
               </div>
               <Button class="w-full shrink-0 sm:w-auto" @click="revealNextQr"><QrCode class="size-4" aria-hidden="true" />Mở mã QR</Button>
             </section>
-            <article v-for="order in visibleOrders" :data-tone="isClosed(order) ? undefined : eventOf(order)?.category" :id="`order-${order.id}`" :key="order.id" class="paper group relative min-w-0 scroll-mt-6 rounded-sm">
+            <article v-for="order in orderStore.orders" :data-tone="isClosed(order) ? undefined : eventOf(order)?.category" :id="`order-${order.id}`" :key="order.id" class="paper group relative min-w-0 scroll-mt-6 rounded-sm">
               <div class="grid min-w-0 sm:grid-cols-[176px_minmax(0,1fr)_200px]">
                 <div class="relative aspect-[2/1] min-h-40 overflow-hidden rounded-t-sm bg-muted sm:aspect-auto sm:rounded-l-sm sm:rounded-tr-none">
-                  <img v-if="imageOf(order)" :src="imageOf(order)!" alt="" loading="lazy" class="absolute inset-0 h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.02] motion-reduce:transform-none" :class="{ 'grayscale opacity-60': isClosed(order) }" @error="failedImages.add(order.id)" />
+                  <img v-if="imageOf(order)" :srcset="mediaSrcset(eventOf(order)?.bannerUrl)" sizes="(min-width: 640px) 176px, 100vw" :src="imageOf(order)!" alt="" loading="lazy" class="absolute inset-0 h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.02] motion-reduce:transform-none" :class="{ 'grayscale opacity-60': isClosed(order) }" @error="failedImages.add(order.id)" />
                   <div v-else class="absolute inset-0 flex items-center justify-center" :class="{ 'grayscale opacity-60': isClosed(order) }"><Ticket class="size-6 text-muted-foreground" aria-hidden="true" /></div>
                   <TicketDate :value="eventOf(order)?.startTime" :category="isClosed(order) ? undefined : eventOf(order)?.category" class="absolute left-3 top-3" />
                 </div>

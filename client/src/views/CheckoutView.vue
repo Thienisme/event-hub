@@ -3,6 +3,7 @@ import { computed, ref, watch, onUnmounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { FlaskConical, CalendarDays, MapPin, Timer, LockKeyhole } from '@lucide/vue';
 import { useOrderStore, type Order, type OrderOffer, type PaymentProvider } from '@/stores/order';
+import { useAuthStore } from '@/stores/auth';
 import { useToastStore } from '@/stores/toast';
 import { formatPrice, formatDateTime } from '@/utils/format';
 import TicketDate from '@/components/TicketDate.vue';
@@ -19,6 +20,7 @@ import { Card } from '@/components/ui/card';
 const route = useRoute();
 const router = useRouter();
 const store = useOrderStore();
+const authStore = useAuthStore();
 const toast = useToastStore();
 const order = ref<Order | null>(null);
 const loading = ref(true);
@@ -85,7 +87,8 @@ async function load() {
     offers.value = available;
     // Cổng thật lên trước, thanh toán thử luôn ở cuối (server trả MOCK đầu tiên).
     providers.value = [...enabled].sort((a, b) => PROVIDER_ORDER.indexOf(a) - PROVIDER_ORDER.indexOf(b));
-    selected.value = providers.value[0];
+    // Khách dùng thử không cần rời trang sang cổng thật.
+    selected.value = authStore.user?.isDemo && providers.value.includes('MOCK') ? 'MOCK' : providers.value[0];
     if (current.status === 'CONFIRMED') await router.replace({ name: 'MyOrders' });
   } catch (error) {
     if (currentVersion === version) loadError.value = message(error, 'Không tải được thông tin thanh toán!');

@@ -260,11 +260,11 @@ onUnmounted(() => {
         <p class="flex items-center gap-2 text-sm font-medium text-primary"><Percent class="size-4" aria-hidden="true" />Ưu đãi</p>
         <h1 class="text-3xl font-extrabold tracking-tight sm:text-4xl">Mã giảm giá</h1>
         <p v-if="eventTitle" class="break-words text-sm font-medium text-muted-foreground">{{ eventTitle }}</p>
-        <p class="text-sm text-muted-foreground">{{ promoStore.codes.length }} mã giảm giá</p>
+        <p v-if="!promoStore.errorMessage" class="text-sm text-muted-foreground">{{ promoStore.codes.length }} mã giảm giá</p>
       </header>
 
-      <!-- Form tạo mã -->
-      <Card class="gap-5 rounded-lg border border-border bg-background p-5 shadow-none ring-0 sm:p-6">
+      <!-- Form tạo mã: ẩn khi không tải được danh sách (vd không có quyền) -->
+      <Card v-if="!promoStore.errorMessage" class="gap-5 rounded-lg border border-border bg-background p-5 shadow-none ring-0 sm:p-6">
         <h2 class="text-lg font-semibold tracking-tight">Tạo mã mới</h2>
         <form class="grid gap-4 sm:grid-cols-2" novalidate @submit.prevent="submitCreate">
           <div class="space-y-2 sm:col-span-2">
@@ -366,6 +366,7 @@ onUnmounted(() => {
         :loaded="promoStore.loaded"
         :error="promoStore.errorMessage"
         :empty="promoStore.codes.length === 0"
+        @retry="promoStore.list(eventId)"
         empty-title="Sự kiện chưa có mã giảm giá"
         empty-description="Tạo mã đầu tiên ở khung trên để tặng ưu đãi cho người mua vé."
       >

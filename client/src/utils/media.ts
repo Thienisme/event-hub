@@ -28,3 +28,12 @@ export const resolveMediaUrl = (url?: string | null): string | null => {
 
   return url;
 };
+
+/** Bề rộng server có thể thu nhỏ (khớp IMAGE_WIDTHS ở server/src/utils/storage.ts). */
+const IMAGE_WIDTHS = [480, 1200];
+
+/** Các cỡ ảnh cho `srcset`; ảnh ngoài hệ thống không thu nhỏ được nên trả undefined. */
+export const mediaSrcset = (url?: string | null): string | undefined => {
+  const full = url?.startsWith('/uploads/') ? resolveMediaUrl(url) : null;
+  return full ? [...IMAGE_WIDTHS.map(width => `${full}?w=${width} ${width}w`), `${full} 1920w`].join(', ') : undefined;
+};
