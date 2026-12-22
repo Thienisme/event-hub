@@ -8,6 +8,7 @@ import { useAuthStore } from './stores/auth';
 import apiClient from './api/axios';
 import UserAvatar from './components/UserAvatar.vue';
 import AppToast from './components/AppToast.vue';
+import PendingOrderBanner from './components/PendingOrderBanner.vue';
 import HeaderSearch from './components/HeaderSearch.vue';
 import ThemeToggle from './components/ThemeToggle.vue';
 import { ORG_ROLES, ORG_ROLE_LABELS } from './utils/orgRoles';
@@ -191,6 +192,7 @@ const handleLogout = () => {
         <Button variant="outline" class="min-h-11 shrink-0" @click="handleLogout">Đổi vai trò</Button>
       </div>
     </div>
+    <PendingOrderBanner v-if="showNavbar" />
     <div v-if="showNavbar && route.name !== 'Checkout'" class="border-b border-border bg-background px-4 py-2.5 sm:px-6 md:hidden">
       <HeaderSearch class="w-full" />
     </div>

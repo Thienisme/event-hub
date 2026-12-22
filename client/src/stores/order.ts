@@ -132,7 +132,33 @@ export interface OrderListResponse {
   receivedTickets?: ReceivedTicket[];
 }
 
+/** Đơn đang giữ vé gần nhất trên máy này, để nhắc thanh toán mà không phải hỏi server. */
+export interface HeldOrder { id: string; title: string; expiresAt: string }
+const HELD_ORDER_KEY = 'heldOrder';
+function readHeldOrder(): HeldOrder | null {
+  try {
+    const saved = JSON.parse(localStorage.getItem(HELD_ORDER_KEY) ?? 'null');
+    return saved?.id && Date.parse(saved.expiresAt) > Date.now() ? saved : null;
+  } catch {
+    return null;
+  }
+}
+
 export const useOrderStore = defineStore('order', () => {
+  const heldOrder = ref<HeldOrder | null>(readHeldOrder());
+  function forgetHeldOrder() {
+    heldOrder.value = null;
+    localStorage.removeItem(HELD_ORDER_KEY);
+  }
+  /** Gọi mỗi khi nhận được trạng thái mới của một đơn. */
+  function trackHeldOrder(order: Order) {
+    if (order.status === 'PENDING' && order.expiresAt && Date.parse(order.expiresAt) > Date.now()) {
+      const title = order.tickets?.[0]?.ticketType?.event?.title ?? (heldOrder.value?.id === order.id ? heldOrder.value.title : '');
+      heldOrder.value = { id: order.id, title, expiresAt: order.expiresAt };
+      try { localStorage.setItem(HELD_ORDER_KEY, JSON.stringify(heldOrder.value)); } catch { /* chỉ mất lời nhắc sau F5 */ }
+    } else if (heldOrder.value?.id === order.id) forgetHeldOrder();
+  }
+
   const orders = ref<Order[]>([]);
   const receivedTickets = ref<ReceivedTicket[]>([]);
   const pagination = ref<OrderPagination>({
@@ -168,6 +194,7 @@ export const useOrderStore = defineStore('order', () => {
    */
   async function createOrder(items: Array<{ ticketTypeId: string; quantity: number }>): Promise<CreateOrderResponse> {
     const response = await apiClient.post<CreateOrderResponse>('/orders', { items });
+    trackHeldOrder(response.data.order);
     return response.data;
   }
 
@@ -217,6 +244,10 @@ export const useOrderStore = defineStore('order', () => {
       pagination.value = response.data.pagination;
       counts.value = response.data.counts;
       upcomingEvents.value = response.data.upcomingEvents;
+      // Đơn được nhắc đã trả tiền, huỷ hoặc hết hạn ở nơi khác.
+      const held = orders.value.find(order => order.id === heldOrder.value?.id);
+      if (held) trackHeldOrder(held);
+      else if (counts.value.PENDING === 0) forgetHeldOrder();
       const serverTime = response.data.serverTime;
       clockOffsetMs.value = serverTime ? Date.parse(serverTime) - Date.now() : 0;
       return response.data;
@@ -234,6 +265,7 @@ export const useOrderStore = defineStore('order', () => {
    * khi thanh toán/huỷ, nên ghép lại theo id là đủ.
    */
   function replaceOrder(updated: Order): void {
+    trackHeldOrder(updated);
     const index = orders.value.findIndex((order) => order.id === updated.id);
 
     if (index === -1) {
@@ -300,6 +332,8 @@ export const useOrderStore = defineStore('order', () => {
   }
 
   return {
+    heldOrder,
+    forgetHeldOrder,
     orders,
     receivedTickets,
     transferTicket,

@@ -11,11 +11,12 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { EVENT_CATEGORIES, type EventCategory } from '@/utils/categories';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
-import { ref, onUnmounted, computed, watch } from 'vue';
+import { ref, onMounted, onUnmounted, computed, watch } from 'vue';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { fetchOrganizations, type Organization } from '@/api/organizations';
 import type { ManagedEvent } from '@/stores/manage';
-import { useRoute, useRouter } from 'vue-router';
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router';
+import ConfirmDialog from '@/components/ConfirmDialog.vue';
 import { useAuthStore } from '../stores/auth';
 import { useEventStore } from '../stores/event';
 import apiClient from '../api/axios';
@@ -171,6 +172,36 @@ const resetForm = () => {
   successMessage.value = '';
 };
 
+/**
+ * Hỏi trước khi rời trang nếu form có thay đổi chưa lưu. `savedForm` là nội dung lúc
+ * mở form hoặc lần lưu gần nhất; nhóm tổ chức được chọn tự động nên không tính.
+ */
+const formSnapshot = () => JSON.stringify([
+  queueEnabled.value, queueActiveLimit.value, dynamicQrOnly.value, category.value, title.value, description.value,
+  location.value, bannerUrl.value, startTime.value, endTime.value, ticketTypes.value,
+]);
+const savedForm = ref('');
+const hasUnsavedChanges = () => !isLoadingEvent.value && formSnapshot() !== savedForm.value;
+const leaveDialogOpen = ref(false);
+let answerLeave: ((leave: boolean) => void) | undefined;
+const resolveLeave = (leave: boolean) => {
+  leaveDialogOpen.value = false;
+  answerLeave?.(leave);
+  answerLeave = undefined;
+};
+const confirmLeave = () => {
+  // Hết phiên hoặc đăng xuất thì không giữ lại được nữa.
+  if (!authStore.isAuthenticated || !hasUnsavedChanges()) return true;
+  answerLeave?.(false);
+  leaveDialogOpen.value = true;
+  return new Promise<boolean>((resolve) => { answerLeave = resolve; });
+};
+onBeforeRouteLeave(confirmLeave);
+onBeforeRouteUpdate(confirmLeave);
+// Đóng tab hoặc tải lại trang: trình duyệt tự hiện hộp thoại của nó.
+const warnBeforeUnload = (event: BeforeUnloadEvent) => { if (hasUnsavedChanges()) event.preventDefault(); };
+onMounted(() => window.addEventListener('beforeunload', warnBeforeUnload));
+
 const loadEventForEdit = async (id: string, signal: AbortSignal) => {
   isLoadingEvent.value = true;
   try {
@@ -199,6 +230,7 @@ const loadEventForEdit = async (id: string, signal: AbortSignal) => {
         price: t.price,
         totalQuantity: t.totalQuantity,
       })) || [];
+      savedForm.value = formSnapshot();
       const name = await loadOrganizationName(event, signal);
       if (!signal.aborted) organizationName.value = name;
     } else {
@@ -213,6 +245,7 @@ const loadEventForEdit = async (id: string, signal: AbortSignal) => {
 
 watch(eventId, (id, _oldId, onCleanup) => {
   resetForm();
+  savedForm.value = formSnapshot();
   if (id) {
     groupsRequest?.abort();
     const request = new AbortController();
@@ -298,6 +331,7 @@ const handleSubmit = async () => {
   errorMessage.value = '';
   successMessage.value = '';
 
+  const submitted = formSnapshot();
   const payload = {
     queueEnabled: queueEnabled.value,
     queueActiveLimit: queueActiveLimit.value,
@@ -327,12 +361,14 @@ const handleSubmit = async () => {
     // message lỗi nằm ở error.response.data.message.
     if (isEditMode.value) {
       const { data } = await apiClient.put<ApiResponse>(`/events/${eventId.value}`, payload);
+      savedForm.value = submitted;
       successMessage.value = data.message;
     } else {
       const { data } = await apiClient.post<ApiResponse>('/events', {
         ...payload,
         ...(organizationId.value ? { organizationId: organizationId.value } : {}),
       });
+      savedForm.value = submitted;
       successMessage.value = data.message;
       // Chuyển hướng đến trang chi tiết sự kiện vừa tạo
       if (data.event) {
@@ -352,6 +388,7 @@ const handleSubmit = async () => {
 // Rời trang trước khi hết 1.5s thì huỷ chuyển hướng, tránh bị kéo lại sau khi
 // user đã chuyển sang trang khác.
 onUnmounted(() => {
+  window.removeEventListener('beforeunload', warnBeforeUnload);
   groupsRequest?.abort();
   if (redirectTimer) {
     clearTimeout(redirectTimer);
@@ -520,5 +557,6 @@ onUnmounted(() => {
         </CardContent>
       </Card>
     </div>
+    <ConfirmDialog :open="leaveDialogOpen" title="Bỏ thay đổi?" message="Nội dung bạn vừa nhập chưa được lưu và sẽ mất nếu rời trang này." confirm-label="Bỏ thay đổi" cancel-label="Ở lại" danger @cancel="resolveLeave(false)" @confirm="resolveLeave(true)" />
   </div>
 </template>

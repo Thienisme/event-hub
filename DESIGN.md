@@ -91,7 +91,7 @@ Mọi nút khác dùng `primary` (sáng đặc) hoặc `outline`. Logo, menu, ic
 - **Bricolage Grotesque** (chữ chính và tiêu đề) + **JetBrains Mono** (số, nhãn, giá, mã). Cả hai có dấu tiếng Việt. Không thêm font thứ ba.
 - `h1`–`h3` tự dùng bản hẹp (`font-stretch: 80%`). Tiêu đề lớn kiểu poster (trang chủ, tên sự kiện) thêm `[font-stretch:75%] leading-[0.95]`.
 - Tiêu đề trang: `text-3xl sm:text-4xl font-extrabold`; tên sự kiện trang chi tiết `text-4xl sm:text-6xl`; tên trên thẻ vé `text-xl font-extrabold`.
-- Nhãn nhỏ (eyebrow), ngày trên cuống, mã đơn, số seri: `font-mono text-[11px] font-semibold uppercase tracking-widest`.
+- Nhãn nhỏ (eyebrow), ngày trên cuống, mã đơn, số seri: `font-mono text-xs font-semibold uppercase tracking-widest`.
 - Giá, tổng tiền, số liệu: `font-mono tabular-nums`.
 - Không dùng chữ gradient, không dùng chữ nghiêng để trang trí.
 

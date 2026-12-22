@@ -236,8 +236,8 @@ const sparkline = computed(() => {
                 :value="summary.startedSold > 0 ? `${percent(summary.startedCheckedIn, summary.startedSold)}%` : '—'"
                 :icon="ScanLine"
                 :caption="summary.startedSold > 0
-                  ? `${summary.startedCheckedIn.toLocaleString('vi-VN')}/${summary.startedSold.toLocaleString('vi-VN')} vé của sự kiện đã diễn ra`
-                  : 'Chưa có sự kiện nào diễn ra'"
+                  ? `${summary.startedCheckedIn.toLocaleString('vi-VN')}/${summary.startedSold.toLocaleString('vi-VN')} vé của sự kiện đã mở cổng`
+                  : 'Chưa có sự kiện nào mở cổng'"
               >
                 <div class="h-1.5 w-full overflow-hidden rounded-full bg-muted" aria-hidden="true">
                   <div
@@ -319,9 +319,9 @@ const sparkline = computed(() => {
               <section aria-labelledby="checkin-title" class="space-y-4">
                 <div class="flex flex-wrap items-baseline justify-between gap-2">
                   <h2 id="checkin-title" class="flex items-center gap-2 text-lg font-semibold tracking-tight"><ScanLine class="size-4 text-muted-foreground" aria-hidden="true" />Tỉ lệ vào cổng</h2>
-                  <p class="text-xs text-muted-foreground">Sự kiện đã diễn ra</p>
+                  <p class="text-xs text-muted-foreground">Sự kiện đã mở cổng</p>
                 </div>
-                <p v-if="data.eventsCheckIn.length === 0" class="text-sm text-muted-foreground">Chưa có sự kiện nào diễn ra.</p>
+                <p v-if="data.eventsCheckIn.length === 0" class="text-sm text-muted-foreground">Chưa có sự kiện nào mở cổng.</p>
                 <template v-else>
                   <ol class="space-y-4">
                     <li v-for="event in visibleCheckIn" :key="event.id" class="space-y-1.5">

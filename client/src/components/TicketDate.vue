@@ -12,6 +12,6 @@ const month = computed(() => date.value && Number.isFinite(date.value.getTime())
 <template>
   <div :data-tone="category || undefined" class="flex min-w-12 flex-col items-center rounded-md px-2 py-1.5" :class="category ? 'bg-tone text-tone-foreground' : 'bg-background text-foreground'">
     <span class="text-xl font-extrabold tabular-nums">{{ day }}</span>
-    <span class="text-[10px] font-semibold uppercase tracking-widest">Tháng {{ month }}</span>
+    <span class="text-xs font-semibold uppercase tracking-widest">Tháng {{ month }}</span>
   </div>
 </template>

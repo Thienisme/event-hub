@@ -73,7 +73,7 @@ let countdownTimer: ReturnType<typeof setInterval> | undefined;
 
 onMounted(() => {
   // Luôn về trang 1: đơn mới nhất nằm ở đó, người vừa đặt vé phải thấy ngay.
-  loadOrders();
+  void loadOrders().then(revealPaidOrder);
   countdownTimer = setInterval(() => {
     now.value = Date.now();
   }, 1000);
@@ -273,13 +273,22 @@ const nextCountdown = computed(() => {
   const dayIndex = (time: number) => Math.floor((time + 7 * 3600000) / 86400000);
   return `còn ${dayIndex(start.getTime()) - dayIndex(now.value)} ngày`;
 });
-const revealNextQr = async () => {
-  if (!nextOrder.value) return;
-  const id = nextOrder.value.id;
+const revealQr = async (id: string, smooth = true) => {
   expandedOrders.value[id] = true;
   await nextTick();
-  document.getElementById(`order-${id}`)?.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  document.getElementById(`order-${id}`)?.scrollIntoView({ block: 'start', behavior: !smooth || window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 };
+const revealNextQr = () => { if (nextOrder.value) void revealQr(nextOrder.value.id); };
+/** Vừa thanh toán xong (?order=<id>): mở sẵn mã QR của đúng đơn đó. */
+async function revealPaidOrder() {
+  const id = route.query.order;
+  if (typeof id !== 'string' || errorMessage.value) return;
+  try {
+    // Đơn đặt từ lâu mới trả tiền có thể không nằm ở trang 1.
+    if (!orderStore.orders.some(order => order.id === id)) await orderStore.fetchOrder(id);
+  } catch { return; }
+  if (orderStore.orders.some(order => order.id === id && displayStatus(order) === 'CONFIRMED')) await revealQr(id, false);
+}
 const expandedOrders = ref<Record<string, boolean>>({});
 const defaultExpandedId = computed(() => nextOrder.value?.id);
 const isQrExpanded = (id: string) => expandedOrders.value[id] ?? id === defaultExpandedId.value;
@@ -373,7 +382,7 @@ const copyOrderId = async (id: string) => {
               </div>
               <Button class="w-full shrink-0 sm:w-auto" @click="revealNextQr"><QrCode class="size-4" aria-hidden="true" />Mở mã QR</Button>
             </section>
-            <article v-for="order in orderStore.orders" :data-tone="isClosed(order) ? undefined : eventOf(order)?.category" :id="`order-${order.id}`" :key="order.id" class="paper group relative min-w-0 scroll-mt-6 rounded-sm">
+            <article v-for="order in orderStore.orders" :data-tone="isClosed(order) ? undefined : eventOf(order)?.category" :id="`order-${order.id}`" :key="order.id" class="paper group relative min-w-0 scroll-mt-20 rounded-sm">
               <div class="grid min-w-0 sm:grid-cols-[176px_minmax(0,1fr)_200px]">
                 <div class="relative aspect-[2/1] min-h-40 overflow-hidden rounded-t-sm bg-muted sm:aspect-auto sm:rounded-l-sm sm:rounded-tr-none">
                   <img v-if="imageOf(order)" :srcset="mediaSrcset(eventOf(order)?.bannerUrl)" sizes="(min-width: 640px) 176px, 100vw" :src="imageOf(order)!" alt="" loading="lazy" class="absolute inset-0 h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.02] motion-reduce:transform-none" :class="{ 'grayscale opacity-60': isClosed(order) }" @error="failedImages.add(order.id)" />
@@ -381,7 +390,7 @@ const copyOrderId = async (id: string) => {
                   <TicketDate :value="eventOf(order)?.startTime" :category="isClosed(order) ? undefined : eventOf(order)?.category" class="absolute left-3 top-3" />
                 </div>
                 <div class="flex min-w-0 flex-col gap-3 p-5">
-                  <p class="font-mono text-[11px] font-semibold uppercase tracking-widest text-tone-ink">{{ categoryLabel(eventOf(order)?.category ?? 'OTHER') }}</p>
+                  <p class="font-mono text-xs font-semibold uppercase tracking-widest text-tone-ink">{{ categoryLabel(eventOf(order)?.category ?? 'OTHER') }}</p>
                   <h2 class="break-words text-2xl font-extrabold leading-tight">
                     <RouterLink v-if="eventOf(order)?.slug" :to="`/events/${eventOf(order)?.slug}`" class="underline-offset-4 hover:underline">{{ eventOf(order)?.title }}</RouterLink>
                     <template v-else>{{ eventOf(order)?.title || 'Sự kiện' }}</template>
@@ -398,7 +407,7 @@ const copyOrderId = async (id: string) => {
                 <div class="relative flex min-w-0 flex-col gap-4 rounded-b-sm border-t-2 border-dashed border-paper-foreground/25 bg-tone-soft p-5 sm:rounded-bl-none sm:rounded-r-sm sm:border-t-0 sm:border-l-2">
                   <span aria-hidden="true" class="absolute -left-2.5 -top-2.5 size-5 rounded-full bg-surface" />
                   <span aria-hidden="true" class="absolute -right-2.5 -top-2.5 size-5 rounded-full bg-surface sm:-bottom-2.5 sm:-left-2.5 sm:top-auto sm:right-auto" :class="{ 'sm:hidden': displayStatus(order) === 'CONFIRMED' && isQrExpanded(order.id) }" />
-                  <div class="flex flex-wrap items-center gap-2"><Badge v-if="eventOf(order)?.cancelledAt" variant="destructive">Sự kiện đã huỷ</Badge><OrderStatusBadge v-else :status="displayStatus(order)" /><Badge v-if="route.query.order === order.id" variant="outline">Vừa đặt</Badge></div>
+                  <div class="flex flex-wrap items-center gap-2"><Badge v-if="eventOf(order)?.cancelledAt" variant="destructive">Sự kiện đã huỷ</Badge><OrderStatusBadge v-else :status="displayStatus(order)" /><Badge v-if="route.query.order === order.id" variant="outline">Vừa mua</Badge></div>
                   <div>
                     <p v-if="hasDiscount(order)" class="flex flex-wrap gap-x-2 text-xs tabular-nums"><span class="text-muted-foreground line-through">{{ formatPrice(order.subtotalAmount) }}</span><span class="text-success">Giảm {{ formatPrice(order.discountAmount) }}</span></p>
                     <p class="break-words font-mono text-2xl font-bold tabular-nums" :class="{ 'text-muted-foreground': isClosed(order) }">{{ formatPrice(order.totalAmount) }}</p>

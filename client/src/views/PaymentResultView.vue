@@ -10,6 +10,7 @@
 import { ref, onMounted } from 'vue';
 import { useRoute } from 'vue-router';
 import apiClient from '../api/axios';
+import { useOrderStore } from '../stores/order';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { CircleCheck, CircleAlert, CircleX, Loader2 } from '@lucide/vue';
@@ -19,6 +20,8 @@ type ResultState = 'loading' | 'success' | 'failed' | 'needsRefund' | 'invalid';
 const route = useRoute();
 
 const state = ref<ResultState>('loading');
+const orderId = ref('');
+const orderStore = useOrderStore();
 
 /** Đối tác đã gọi route return chưa (chống gọi lại khi component re-render). */
 let requested = false;
@@ -46,6 +49,9 @@ onMounted(async () => {
       { params }
     );
     const result = response.data.data;
+    // Trả tiền thất bại thì vẫn giữ lời nhắc để khách thanh toán lại.
+    if ((result?.status === 'SUCCEEDED' || result?.needsRefund) && orderStore.heldOrder?.id === result.orderId) orderStore.forgetHeldOrder();
+    if (result?.status === 'SUCCEEDED' && !result.needsRefund) orderId.value = result.orderId;
 
     if (result?.needsRefund) {
       // Đơn hết hạn giữ chỗ trước khi thanh toán xong -> không có vé, cần hoàn tiền
@@ -97,7 +103,7 @@ onMounted(async () => {
         </div>
 
         <Button as-child class="w-full rounded-md sm:w-auto">
-          <router-link :to="{ name: 'MyOrders' }">Xem vé của tôi</router-link>
+          <router-link :to="{ name: 'MyOrders', query: orderId ? { order: orderId } : {} }">Xem vé của tôi</router-link>
         </Button>
       </CardContent>
     </Card>

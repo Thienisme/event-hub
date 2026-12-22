@@ -189,6 +189,15 @@ async function main() {
 
   const events = (await expect(200, manager, 'GET', `/organizer/events?organizationId=${groupId}`)).data;
   assert.deepEqual(new Set(events.map(row => row.id)), new Set([event.id, otherEvent.id, managerEvent.id]));
+  // Còn hiệu lực lên trước, đã huỷ/kết thúc xuống cuối; lật từng trang vẫn đúng thứ tự, không sót không lặp.
+  assert.equal(events.at(-1).id, otherEvent.id);
+  const paged = [];
+  for (let page = 1; page <= 3; page += 1) {
+    const res = await expect(200, manager, 'GET', `/organizer/events?organizationId=${groupId}&limit=1&page=${page}`);
+    assert.equal(res.pagination.total, 3);
+    paged.push(...res.data.map(row => row.id));
+  }
+  assert.deepEqual(paged, events.map(row => row.id));
   for (const row of events) {
     assert.deepEqual(row.organization, { id: groupId, name: groupName });
     assert.equal(row.myRole, 'MANAGER');

@@ -13,7 +13,7 @@ defineEmits<{ apply: []; remove: [] }>();
   <div role="group" :aria-label="`Ưu đãi ${offer.code.toUpperCase()}, giảm ${Number(offer.discountAmount).toLocaleString('vi-VN')} đồng`" class="flex min-w-0 rounded-lg border bg-background" :class="active ? 'border-tone' : 'border-border'">
     <div class="flex w-20 shrink-0 flex-col items-center justify-center rounded-l-lg bg-tone-soft px-1 py-3">
       <span class="max-w-full break-words text-center text-tone-ink text-lg font-extrabold tabular-nums">{{ offerLabel(offer).replace(/^Giảm /, '') }}</span>
-      <span class="text-[10px] uppercase tracking-widest text-muted-foreground">Giảm</span>
+      <span class="text-xs uppercase tracking-widest text-muted-foreground">Giảm</span>
     </div>
     <div class="relative min-w-0 flex-1 border-l border-dashed border-border p-3">
       <span aria-hidden="true" class="absolute -left-1.5 -top-1.5 size-3 rounded-full border border-border bg-background" />

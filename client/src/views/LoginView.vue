@@ -5,6 +5,7 @@ import AuthLayout from '@/components/AuthLayout.vue';
 import { ref, computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useAuthStore } from '../stores/auth';
+import { safeRedirect } from '@/utils/redirect';
 import AppAlert from '../components/AppAlert.vue';
 import { Button } from '@/components/ui/button';
 
@@ -12,20 +13,10 @@ const route = useRoute();
 const router = useRouter();
 const authStore = useAuthStore();
 
-// Chỉ nhận đường dẫn nội bộ: chặn open-redirect kiểu "//evil.com" hoặc "https://..."
-// Lưu ý: phải chặn cả backslash. Trình duyệt chuẩn hoá "\" thành "/" ở một số ngữ cảnh,
-// nên "/\evil.com" có thể bị hiểu như "//evil.com" (protocol-relative) và redirect ra ngoài.
-const redirectPath = computed(() => {
-  const target = route.query.redirect;
-  const isSafeInternalPath =
-    typeof target === 'string' &&
-    target.startsWith('/') &&
-    !target.startsWith('//') &&
-    !target.includes('\\');
-  return isSafeInternalPath ? target : '/';
-});
+const redirectPath = computed(() => safeRedirect(route.query.redirect));
+const bookingEvent = computed(() => redirectPath.value.startsWith('/events/'));
 
-// RegisterView chuyển sang đây kèm ?registered=true, ResetPasswordView kèm ?reset=true
+// RegisterView chuyển sang đây kèm ?registered=true khi không tự đăng nhập được, ResetPasswordView kèm ?reset=true
 const successMessage = computed(() => {
   if (route.query.registered === 'true') return 'Đăng ký thành công! Hãy đăng nhập để tiếp tục.';
   if (route.query.reset === 'true') return 'Đặt lại mật khẩu thành công! Hãy đăng nhập bằng mật khẩu mới.';
@@ -79,7 +70,7 @@ import { Label } from '@/components/ui/label';
 </script>
 
 <template>
-  <AuthLayout title="Đăng nhập" description="Dùng email đã đăng ký để xem vé và đặt chỗ.">
+  <AuthLayout title="Đăng nhập" :description="bookingEvent ? 'Đăng nhập để tiếp tục đặt vé.' : 'Dùng email đã đăng ký để xem vé và đặt chỗ.'">
       <AppAlert :message="successMessage" type="success" class="mt-4" />
       <AppAlert :message="errorMessage" type="error" class="mt-4" />
       <DemoAccounts :busy="isLoading" :pending="pending" @select="handleDemo" />
@@ -99,6 +90,6 @@ import { Label } from '@/components/ui/label';
           <Button type="submit" class="w-full h-11" :disabled="isLoading">{{ isLoading && !pending ? 'Đang xử lý...' : 'Đăng nhập' }}</Button>
         </fieldset>
       </form>
-      <p class="mt-6 text-center text-sm text-muted-foreground">Chưa có tài khoản? <router-link to="/register" class="font-medium text-foreground underline-offset-4 hover:underline">Đăng ký</router-link></p>
+      <p class="mt-6 text-center text-sm text-muted-foreground">Chưa có tài khoản? <router-link :to="{ name: 'Register', query: route.query.redirect ? { redirect: route.query.redirect } : {} }" class="font-medium text-foreground underline-offset-4 hover:underline">Đăng ký</router-link></p>
   </AuthLayout>
 </template>

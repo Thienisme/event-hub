@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, onMounted, onUnmounted, watch } from 'vue';
+import { nextTick, computed, ref, onMounted, onUnmounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useEventStore } from '../stores/event';
 import type { EventItem, TicketType } from '../stores/event';
@@ -10,6 +10,7 @@ import { useOrderStore } from '../stores/order';
 import { useAuthStore } from '../stores/auth';
 import { useWaitlistStore } from '../stores/waitlist';
 import { useToastStore } from '../stores/toast';
+import { saveTicketSelection, takeTicketSelection } from '@/utils/ticketSelection';
 import apiClient from '../api/axios';
 import { formatPrice, formatDateTime, getEventPhase, toAppDateTimeInput } from '../utils/format';
 import { categoryLabel } from '@/utils/categories';
@@ -252,6 +253,7 @@ const loadEvent = async (id: string) => {
   quantities.value = {};
   showAllTickets.value = false;
   isLoading.value = true;
+  let restored = false;
 
   try {
     const loaded = await eventStore.fetchEventById(id, controller.signal);
@@ -272,6 +274,14 @@ const loadEvent = async (id: string) => {
     quantities.value = Object.fromEntries(
       (loaded.ticketTypes ?? []).map((ticket) => [ticket.id, 0])
     );
+    // Vừa đăng nhập xong thì trả lại số vé đã chọn trước đó (loại đã hết hoặc ngừng bán thì bỏ).
+    const saved = takeTicketSelection(loaded.id);
+    for (const ticket of loaded.ticketTypes ?? []) {
+      if (!saved?.[ticket.id] || quantityDisabled(ticket)) continue;
+      quantities.value[ticket.id] = saved[ticket.id]!;
+      normalizeQuantity(ticket);
+      restored = true;
+    }
 
     // Trạng thái danh sách chờ là của từng user: tải nền, lỗi không chặn trang.
     if (authStore.isAuthenticated) {
@@ -289,6 +299,10 @@ const loadEvent = async (id: string) => {
     // chạy tới finally và không được tắt loading của request đang bay.
     if (eventAbort === controller) {
       isLoading.value = false;
+      if (restored) {
+        await nextTick();
+        scrollToTickets();
+      }
     }
   }
 };
@@ -326,6 +340,7 @@ const handleBook = async () => {
   // POST /orders yêu cầu Bearer token -> chưa đăng nhập thì đẩy sang login
   // kèm `redirect` để sau khi đăng nhập quay lại đúng sự kiện này.
   if (!authStore.isAuthenticated) {
+    saveTicketSelection(event.value.id, quantities.value);
     router.push({ name: 'Login', query: { redirect: route.fullPath } });
     return;
   }
@@ -369,6 +384,7 @@ const handleBook = async () => {
     // Lưu ý: interceptor của axios đã báo 401 cho main.ts xử lý (điều hướng
     // sang /login kèm ?redirect=). Ở đây chỉ dọn state cho chắc.
     if (status === 401 || (status === 403 && error.response?.data?.code !== 'DEMO_RESTRICTED')) {
+      saveTicketSelection(event.value.id, quantities.value);
       authStore.logout();
       router.push({ name: 'Login', query: { redirect: route.fullPath } });
       return;
@@ -412,7 +428,7 @@ const handleDelete = async () => {
     <div v-if="isLoading" class="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6" role="status" aria-label="Đang tải thông tin sự kiện">
       <span class="sr-only">Đang tải thông tin sự kiện...</span>
       <Skeleton class="h-5 w-44" />
-      <Skeleton class="aspect-video w-full rounded-lg lg:aspect-[21/9]" />
+      <Skeleton class="aspect-video w-full rounded-lg lg:aspect-[7/2]" />
       <div class="grid gap-8 lg:grid-cols-3">
         <div class="space-y-6 lg:col-span-2">
           <Skeleton class="h-10 w-3/4" />
@@ -448,7 +464,7 @@ const handleDelete = async () => {
           <p v-if="event.cancelReason" class="mt-1 whitespace-pre-wrap break-words text-sm">{{ event.cancelReason }}</p>
         </div>
       </section>
-      <EventBanner :src="event.bannerUrl" :alt="event.title" eager class="rounded-lg [&>img]:aspect-video lg:[&>img]:aspect-[21/9]">
+      <EventBanner :src="event.bannerUrl" :alt="event.title" eager class="rounded-lg [&>img]:aspect-video lg:[&>img]:aspect-[7/2]">
         <template #placeholder>
           <div class="flex aspect-[3/1] items-end rounded-sm bg-tone p-6 text-tone-foreground sm:aspect-[4/1] sm:p-10">
             <div class="space-y-2"><span class="inline-flex w-fit items-center gap-1.5 rounded-full bg-tone-soft px-2.5 py-0.5 text-xs font-semibold uppercase tracking-widest text-tone-ink"><span class="size-2 rounded-full bg-tone" aria-hidden="true" />{{ categoryLabel(event.category ?? 'OTHER') }}</span><p class="text-2xl font-extrabold tabular-nums sm:text-4xl">{{ eventDates.banner }}</p></div>
@@ -456,24 +472,24 @@ const handleDelete = async () => {
         </template>
       </EventBanner>
 
-      <div class="mt-8 flex min-w-0 flex-col gap-5 xl:flex-row xl:items-start xl:justify-between">
-        <div class="min-w-0 space-y-3">
-          <div class="flex flex-wrap items-center gap-2">
-            <span v-if="event.category" class="inline-flex items-center gap-1.5 rounded-full bg-tone-soft px-2.5 py-0.5 text-xs font-semibold uppercase tracking-widest text-tone-ink"><span class="size-2 rounded-full bg-tone" aria-hidden="true" />{{ categoryLabel(event.category) }}</span>
-            <Badge v-if="!isCancelled" :variant="eventPhase === 'ended' ? 'muted' : eventPhase === 'ongoing' ? 'success' : 'info'">{{ phaseLabel }}</Badge>
-          </div>
-          <h1 class="break-words text-4xl font-extrabold leading-[0.95] sm:text-6xl [font-stretch:75%]">{{ event.title }}</h1>
-          <EventActions :event="event" class="-ml-2" />
-        </div>
-        <div v-if="canManageEvent" class="flex shrink-0 flex-wrap gap-2">
-          <Button v-if="!isCancelled" as-child variant="outline" class="rounded-md"><router-link :to="{ name: 'EditEvent', params: { id: event.id } }"><Pencil />Chỉnh sửa sự kiện</router-link></Button>
-          <Button variant="destructive" class="rounded-md" :disabled="isDeleting" @click="deleteDialogOpen = true"><Trash2 />{{ isDeleting ? 'Đang xóa...' : 'Xóa sự kiện' }}</Button>
-        </div>
-      </div>
-      <AppAlert v-if="deleteError" :message="deleteError" type="error" class="mt-4" />
-
       <div class="mt-8 grid min-w-0 items-start gap-8 lg:grid-cols-3">
-        <div class="min-w-0 space-y-10 lg:col-span-2">
+        <!-- Tên sự kiện nằm ở cột trái để khung chọn vé lên ngay dưới ảnh, thấy được từ màn hình đầu. -->
+        <div class="min-w-0 space-y-8 lg:col-span-2">
+          <div class="flex min-w-0 flex-col gap-5">
+            <div class="min-w-0 space-y-3">
+              <div class="flex flex-wrap items-center gap-2">
+                <span v-if="event.category" class="inline-flex items-center gap-1.5 rounded-full bg-tone-soft px-2.5 py-0.5 text-xs font-semibold uppercase tracking-widest text-tone-ink"><span class="size-2 rounded-full bg-tone" aria-hidden="true" />{{ categoryLabel(event.category) }}</span>
+                <Badge v-if="!isCancelled" :variant="eventPhase === 'ended' ? 'muted' : eventPhase === 'ongoing' ? 'success' : 'info'">{{ phaseLabel }}</Badge>
+              </div>
+              <h1 class="break-words text-4xl font-extrabold leading-[0.95] sm:text-6xl [font-stretch:75%]">{{ event.title }}</h1>
+              <EventActions :event="event" class="-ml-2" />
+            </div>
+            <div v-if="canManageEvent" class="flex shrink-0 flex-wrap gap-2">
+              <Button v-if="!isCancelled" as-child variant="outline" class="rounded-md"><router-link :to="{ name: 'EditEvent', params: { id: event.id } }"><Pencil />Chỉnh sửa sự kiện</router-link></Button>
+              <Button variant="destructive" class="rounded-md" :disabled="isDeleting" @click="deleteDialogOpen = true"><Trash2 />{{ isDeleting ? 'Đang xóa...' : 'Xóa sự kiện' }}</Button>
+            </div>
+          </div>
+          <AppAlert v-if="deleteError" :message="deleteError" type="error" />
           <div class="divide-y divide-border rounded-lg border bg-background">
             <div class="flex min-w-0 items-start gap-4 p-5">
               <CalendarDays class="size-5 shrink-0 text-tone-ink" aria-hidden="true" />
@@ -509,7 +525,7 @@ const handleDelete = async () => {
           <Card class="paper ticket-notch gap-0 overflow-hidden rounded-none border-0 py-0 shadow-none ring-0" :data-tone="event.category || undefined" style="--cut: 4.5rem">
             <div class="flex h-[4.5rem] items-center justify-between gap-3 border-b-2 border-dashed border-paper-foreground/25 bg-tone px-5 text-tone-foreground sm:px-6" aria-hidden="true">
               <div class="min-w-0">
-                <p class="font-mono text-[11px] font-bold uppercase tracking-widest">Vé vào cửa</p>
+                <p class="font-mono text-xs font-bold uppercase tracking-widest">Vé vào cửa</p>
                 <p class="truncate text-2xl font-extrabold leading-tight [font-stretch:75%]">{{ eventDates.banner }}</p>
               </div>
               <span class="barcode h-8 w-20 shrink-0 opacity-80" />
