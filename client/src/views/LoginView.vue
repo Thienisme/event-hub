@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DemoAccounts from '@/components/DemoAccounts.vue';
 import PasswordInput from '@/components/PasswordInput.vue';
 import AuthLayout from '@/components/AuthLayout.vue';
 import { ref, computed } from 'vue';
@@ -36,7 +37,25 @@ const password = ref('');
 const isLoading = ref(false);
 const errorMessage = ref('');
 
+const pending = ref('');
+const handleDemo = async (account: string, destination: string) => {
+  if (isLoading.value) return;
+  pending.value = account;
+  isLoading.value = true;
+  errorMessage.value = '';
+  try {
+    await authStore.demoLogin(account);
+    await router.push(redirectPath.value === '/' ? destination : redirectPath.value);
+  } catch (error: any) {
+    errorMessage.value = error.response?.data?.message || 'Không thể đăng nhập demo. Vui lòng thử lại!';
+  } finally {
+    pending.value = '';
+    isLoading.value = false;
+  }
+};
+
 const handleLogin = async () => {
+  if (isLoading.value) return;
   if (!email.value || !password.value) {
     errorMessage.value = 'Vui lòng nhập đầy đủ Email và Mật khẩu!';
     return;
@@ -63,19 +82,22 @@ import { Label } from '@/components/ui/label';
   <AuthLayout title="Đăng nhập" description="Dùng email đã đăng ký để xem vé và đặt chỗ.">
       <AppAlert :message="successMessage" type="success" class="mt-4" />
       <AppAlert :message="errorMessage" type="error" class="mt-4" />
-      <form class="mt-8 space-y-4" @submit.prevent="handleLogin">
-        <div class="space-y-2">
-          <Label for="email">Email</Label>
-          <Input id="email" v-model="email" type="email" autofocus required class="h-11 bg-background shadow-none" placeholder="you@example.com" autocomplete="email" />
-        </div>
-        <div class="space-y-2">
-          <div class="flex items-center justify-between gap-2">
-            <Label for="password">Mật khẩu</Label>
-            <router-link to="/forgot-password" class="text-sm text-muted-foreground hover:text-foreground">Quên mật khẩu?</router-link>
+      <DemoAccounts :busy="isLoading" :pending="pending" @select="handleDemo" />
+      <form class="mt-6" @submit.prevent="handleLogin">
+        <fieldset class="min-w-0 space-y-4" :disabled="isLoading">
+          <div class="space-y-2">
+            <Label for="email">Email</Label>
+            <Input id="email" v-model="email" type="email" required class="h-11 bg-background shadow-none" placeholder="you@example.com" autocomplete="email" />
           </div>
-          <PasswordInput id="password" v-model="password" required autocomplete="current-password" placeholder="••••••••" class="h-11 bg-background shadow-none" />
-        </div>
-        <Button type="submit" class="w-full h-11" :disabled="isLoading">{{ isLoading ? 'Đang xử lý...' : 'Đăng nhập' }}</Button>
+          <div class="space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <Label for="password">Mật khẩu</Label>
+              <router-link to="/forgot-password" class="text-sm text-muted-foreground hover:text-foreground">Quên mật khẩu?</router-link>
+            </div>
+            <PasswordInput id="password" v-model="password" required autocomplete="current-password" placeholder="••••••••" class="h-11 bg-background shadow-none" />
+          </div>
+          <Button type="submit" class="w-full h-11" :disabled="isLoading">{{ isLoading && !pending ? 'Đang xử lý...' : 'Đăng nhập' }}</Button>
+        </fieldset>
       </form>
       <p class="mt-6 text-center text-sm text-muted-foreground">Chưa có tài khoản? <router-link to="/register" class="font-medium text-foreground underline-offset-4 hover:underline">Đăng ký</router-link></p>
   </AuthLayout>

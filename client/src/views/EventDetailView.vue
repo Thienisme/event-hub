@@ -221,7 +221,7 @@ const handleWaitlist = async (ticket: TicketType) => {
   } catch (error: any) {
     const status = error?.response?.status;
 
-    if (status === 401 || status === 403) {
+    if (status === 401 || (status === 403 && error.response?.data?.code !== 'DEMO_RESTRICTED')) {
       authStore.logout();
       waitlistStore.reset();
       router.push({ name: 'Login', query: { redirect: route.fullPath } });
@@ -368,7 +368,7 @@ const handleBook = async () => {
     // Token hết hạn/hỏng: dọn state rồi bắt đăng nhập lại.
     // Lưu ý: interceptor của axios đã báo 401 cho main.ts xử lý (điều hướng
     // sang /login kèm ?redirect=). Ở đây chỉ dọn state cho chắc.
-    if (status === 401 || status === 403) {
+    if (status === 401 || (status === 403 && error.response?.data?.code !== 'DEMO_RESTRICTED')) {
       authStore.logout();
       router.push({ name: 'Login', query: { redirect: route.fullPath } });
       return;

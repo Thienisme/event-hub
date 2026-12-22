@@ -177,6 +177,13 @@ const handleLogout = () => {
         <button type="button" class="mt-3 flex min-h-11 w-full items-center rounded-lg px-3 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground" @click="handleLogout">Đăng xuất</button>
       </div>
     </header>
+    <div v-if="showNavbar && authStore.user?.isDemo" class="border-b border-border bg-muted px-4 py-1 text-sm text-foreground sm:px-6 lg:px-8">
+      <div class="mx-auto flex max-w-6xl items-center justify-between gap-3">
+        <p v-if="authStore.user.role === 'ADMIN'">Bạn đang xem bằng tài khoản quản trị demo: chỉ xem, không thay đổi được dữ liệu.</p>
+        <p v-else>Bạn đang dùng tài khoản demo. Một số chức năng như đổi mật khẩu, gửi email, xoá dữ liệu đã bị khoá.</p>
+        <Button variant="outline" class="min-h-11 shrink-0" @click="handleLogout">Đổi vai trò</Button>
+      </div>
+    </div>
     <div v-if="showNavbar && route.name !== 'Checkout'" class="border-b border-border bg-background px-4 py-2.5 sm:px-6 md:hidden">
       <HeaderSearch class="w-full" />
     </div>

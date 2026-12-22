@@ -1,3 +1,4 @@
+import { applyDemoGuard } from './demoGuard';
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import { JwtPayload } from '../types/express';
@@ -80,6 +81,7 @@ export const authenticate = async (
     // thêm một lượt đọc DB riêng.
     req.user.email = state.email;
 
+    if (!applyDemoGuard(req, res)) return;
     return next();
   } catch (error) {
     return next(error);

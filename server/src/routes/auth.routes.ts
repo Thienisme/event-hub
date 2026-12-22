@@ -1,18 +1,19 @@
+import { isDemoLoginEnabled, isRestrictedDemo } from '../config/demo';
 import { forgotPassword, resetPassword, verifyEmail, resendVerification } from '../controllers/emailAuth.controller';
 import { forgotPasswordSchema, resetPasswordSchema, emailTokenSchema } from '../utils/validation';
 import { forgotIpLimiter, forgotEmailLimiter, resendVerificationLimiter } from '../middlewares/rateLimit.middleware';
 import { Router, Request, Response } from 'express';
-import { register, login, updateProfile, changePassword, updateAvatar, removeAvatar, refresh, logout, logoutAll } from '../controllers/auth.controller';
+import { register, login, demoLogin, demoAccounts, updateProfile, changePassword, updateAvatar, removeAvatar, refresh, logout, logoutAll } from '../controllers/auth.controller';
 import { authenticate } from '../middlewares/auth.middleware';
 import {
   validateBody,
   registerSchema,
-  loginSchema,
+  loginSchema, demoLoginSchema,
   updateProfileSchema,
   changePasswordSchema,
 } from '../utils/validation';
 import {
-  authRateLimiter,
+  authRateLimiter, demoLoginRateLimiter,
   registerRateLimiter,
   refreshRateLimiter,
   passwordChangeRateLimiter,
@@ -28,6 +29,12 @@ router.post('/reset-password', validateBody(resetPasswordSchema), resetPassword)
 router.post('/verify-email', validateBody(emailTokenSchema), verifyEmail);
 router.post('/resend-verification', authenticate, resendVerificationLimiter, resendVerification);
 
+
+router.get('/demo-accounts', demoAccounts);
+router.post('/demo-login', (_req, res, next) => {
+  if (!isDemoLoginEnabled()) return res.status(404).json({ message: 'Đăng nhập demo đã tắt!' });
+  next();
+}, demoLoginRateLimiter, validateBody(demoLoginSchema), demoLogin);
 
 // Chống brute-force: 5 lần thất bại/phút cho login
 router.post('/login', authRateLimiter, validateBody(loginSchema), login);
@@ -76,6 +83,7 @@ router.get('/me', authenticate, async (req: Request, res: Response) => {
       message: 'Lấy thông tin tài khoản thành công!',
       user: {
         ...profile,
+        isDemo: isRestrictedDemo(profile.email),
         isCheckInStaff: staffAssignment !== null,
         organizations: organizationMemberships.map(({ organization, role }) => ({ ...organization, role })),
       },

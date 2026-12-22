@@ -23,7 +23,8 @@ test('nhà tổ chức thêm nhân viên, nhân viên soát vé được ở tra
     await page.getByRole('button', { name: 'Thêm', exact: true }).click();
     const list = page.getByRole('region', { name: 'Danh sách nhân viên' });
     await expect(list.getByText(customer, { exact: true })).toBeVisible();
-    await expect(list.getByText(/Đã soát\s*0\s*vé/)).toBeVisible();
+    // Dữ liệu mẫu có sẵn nhân viên khác: chỉ xét dòng của người vừa thêm.
+    await expect(list.getByRole('listitem').filter({ hasText: customer }).getByText(/Đã soát\s*0\s*vé/)).toBeVisible();
 
     // Một người khác mua vé để nhân viên soát.
     const buyerHeaders = authorization(await apiLogin(request, buyer));

@@ -58,6 +58,9 @@ services:
         value: db
       - key: SERVE_CLIENT_DIR
         value: /app/public
+      # Cho phép chọn vai trò demo trên trang đăng nhập.
+      - key: DEMO_LOGIN_ENABLED
+        value: "true"
       - key: NODE_ENV
         value: production
       - key: TRUST_PROXY

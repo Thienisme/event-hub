@@ -1,3 +1,4 @@
+import { isRestrictedDemo } from '../config/demo';
 import rateLimit, { type Options } from 'express-rate-limit';
 import { RedisRateLimitStore } from '../utils/rateLimitStore';
 
@@ -80,13 +81,14 @@ export const uploadRateLimiter = createLimiter('upload', {
  * WiFi nhà, mạng di động) sẽ bị chặn oan chỉ vì người khác đã đặt nhiều vé.
  * Ngược lại, bot đổi IP vẫn bị chặn vì hạn mức gắn với tài khoản.
  *
- * `req.ip` chỉ là fallback cho trường hợp không xác thực (không xảy ra với
- * route hiện tại, nhưng để limiter không bao giờ ném lỗi).
+ * Riêng tài khoản demo dùng chung cần tách hạn mức theo IP của khách.
  */
 export const orderRateLimiter = createLimiter('order', {
   windowMs: 5 * 60 * 1000, // 5 phút
   max: 15, // tối đa 15 lần đặt vé trong 5 phút
-  keyGenerator: (req) => req.user?.userId ?? req.ip ?? 'unknown',
+  keyGenerator: (req) => isRestrictedDemo(req.user?.email ?? '')
+    ? `${req.user!.userId}:${req.ip ?? 'unknown'}`
+    : req.user?.userId ?? req.ip ?? 'unknown',
   message: { message: 'Tần suất đặt vé quá nhanh. Vui lòng thử lại sau vài phút.' },
   standardHeaders: true,
   legacyHeaders: false,
@@ -192,6 +194,14 @@ export const refreshRateLimiter = createLimiter('refresh', {
   max: 30,
   keyGenerator: (req) => req.ip ?? 'unknown',
   message: { message: 'Quá nhiều yêu cầu phiên đăng nhập. Vui lòng thử lại sau 1 phút!' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+export const demoLoginRateLimiter = createLimiter('demo-login', {
+  windowMs: 60_000,
+  max: 20,
+  message: { message: 'Đăng nhập demo quá nhiều lần. Vui lòng thử lại sau 1 phút!' },
   standardHeaders: true,
   legacyHeaders: false,
 });

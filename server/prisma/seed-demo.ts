@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { ensureDemoAccounts } from './demo-accounts';
 import { createEventSlug } from '../src/utils/slug';
 import { PrismaClient, Prisma, EventCategory } from '@prisma/client';
 import bcrypt from 'bcryptjs';
@@ -464,7 +465,7 @@ async function main() {
     });
     users[acc.email] = u;
   }
-  console.log(`\nDa tao/dat lai ${Object.keys(users).length} tai khoan demo (mat khau: ${PASSWORD})`);
+  console.log(`\nDa tao/dat lai ${Object.keys(users).length} tai khoan demo`);
 
   const org1 = users['organizer@eventhub.demo'].id;
   const org2 = users['organizer2@eventhub.demo'].id;
@@ -626,6 +627,8 @@ async function main() {
     });
   });
 
+  await ensureDemoAccounts(prisma, passwordHash);
+
   // Tang version cache danh sach su kien (fail-open, khong treo tien trinh).
   const cacheRedis = new Redis({
     host: process.env.REDIS_HOST || '127.0.0.1',
@@ -654,7 +657,7 @@ async function main() {
   console.log('\n=== TOM TAT DU LIEU DEMO ===');
   console.log(`Su kien: ${createdEvents.length}`);
   console.log(`Don hang demo (khach@eventhub.demo): ${demoOrderCount}`);
-  console.log(`\nTai khoan demo (mat khau: ${PASSWORD}):`);
+  console.log(`\nTai khoan demo:`);
   for (const acc of ACCOUNTS) {
     const u = users[acc.email];
     console.log(`  - ${u.email} | ${acc.role} | ${u.fullName}`);

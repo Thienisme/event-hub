@@ -29,6 +29,7 @@ Hệ thống bán vé sự kiện: `client/` (Vue 3, Pinia, Tailwind, shadcn-vue
 | Nhóm ban tổ chức | `docs/ORGANIZATIONS.md`, `server/src/utils/orgPermissions.ts`, `server/src/controllers/organization.controller.ts`, `server/tests/test-organizations.cjs` |
 | Sự kiện, loại vé | `server/src/controllers/event.controller.ts` |
 | Danh mục, bộ lọc danh sách sự kiện | `server/src/utils/eventFilters.ts`, `client/src/utils/categories.ts`, `client/src/views/HomeView.vue` |
+| Đăng nhập nhanh demo | `docs/DEMO-LOGIN.md`, `server/src/config/demo.ts`, `server/src/middlewares/demoGuard.ts`, `server/prisma/demo-accounts.ts` |
 | Đăng nhập, phân quyền | `server/src/middlewares/auth.middleware.ts`, `server/src/utils/userState.ts` |
 | Email, quên mật khẩu, xác minh email | `server/src/utils/mailer.ts`, `server/src/controllers/emailAuth.controller.ts`, `server/tests/test-password-reset.cjs` |
 | Hồ sơ, đổi mật khẩu | `server/src/controllers/auth.controller.ts`, `client/src/views/ProfileView.vue` |
@@ -176,6 +177,10 @@ Chi tiết và cách test ở `docs/PAYMENTS.md`. Những điều không đượ
 - `GET /api/events` lọc theo `category`, `location` (chứa chuỗi), `from`/`to` (ngày giờ Việt Nam, `to` gồm hết ngày), `minPrice`/`maxPrice` (có ít nhất một loại vé trong khoảng). `parseEventFilters` chuẩn hoá và **bỏ qua giá trị sai thay vì trả 400**, giống `parsePagination`. **Khoá cache phải gồm mọi bộ lọc đã chuẩn hoá**: thêm bộ lọc mới thì thêm vào `listCacheKey`, nếu không người dùng sẽ nhận kết quả của bộ lọc khác.
 - Danh mục là enum `EventCategory` (mặc định `OTHER`); thêm giá trị mới cần migration và nhãn tiếng Việt trong `client/src/utils/categories.ts`.
 - `getUserState` cache role và trạng thái khoá trong 30 giây; đổi role hoặc khoá tài khoản phải gọi `invalidateUserState`.
+
+### Đăng nhập nhanh demo
+
+Khi bật `DEMO_LOGIN_ENABLED=true`, tài khoản `@eventhub.demo` bị che email ngoài miền demo. Route ghi mới qua `authenticate` mặc định bị chặn với tài khoản demo. Muốn cho phép thì thêm đúng phương thức và đường dẫn vào danh sách trong `demoGuard.ts`. Riêng `quantri@eventhub.demo` luôn chỉ đọc, kể cả khi tắt cờ, và không tính vào số admin hoạt động.
 
 ### Xác thực và phân quyền
 

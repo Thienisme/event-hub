@@ -1,5 +1,6 @@
+import { DEMO_ACCOUNTS, isDemoEmail, isDemoLoginEnabled } from '../config/demo';
 import { Request, Response } from 'express';
-import { Role } from '@prisma/client';
+import type { Role, User } from '@prisma/client';
 import { sendVerificationEmail } from './emailAuth.controller';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
@@ -48,8 +49,7 @@ export const register = async (req: Request, res: Response) => {
     // để ngăn chặn leo thang đặc quyền
     const finalRole = SELF_REGISTER_ROLE;
 
-    const existingUser = await prisma.user.findUnique({ where: { email } });
-    if (existingUser) {
+    if (isDemoEmail(email) || await prisma.user.findUnique({ where: { email } })) {
       return res.status(400).json({ message: 'Email này đã được sử dụng!' });
     }
 
@@ -85,6 +85,69 @@ export const register = async (req: Request, res: Response) => {
   }
 };
 
+async function startSession(res: Response, user: User, expectedRole?: Role) {
+  const session = await runWithDeadlockRetry(async (tx) => {
+    const current = await lockSessionUser(tx, user.id);
+    if (expectedRole && current?.role !== expectedRole) {
+      throw new AppError('Không tìm thấy tài khoản demo!', 404);
+    }
+    if (!current || current.tokenVersion !== user.tokenVersion) {
+      throw new AppError('Email hoặc mật khẩu không chính xác!', 401);
+    }
+    if (!current.isActive) {
+      throw new AppError('Tài khoản đã bị khoá. Vui lòng liên hệ quản trị viên!', 403);
+    }
+    const token = signAccessToken(current);
+    const refresh = await issueRefreshToken(tx, current, new Date());
+    return { token, refresh, role: current.role };
+  });
+  setRefreshCookie(res, session.refresh);
+
+  return res.json({
+    message: 'Đăng nhập thành công!',
+    token: session.token,
+    user: {
+      id: user.id,
+      email: user.email,
+      fullName: user.fullName,
+      avatarUrl: user.avatarUrl,
+      role: session.role,
+      emailVerifiedAt: user.emailVerifiedAt,
+    },
+  });
+}
+
+export const demoAccounts = async (_req: Request, res: Response) => {
+  if (!isDemoLoginEnabled()) return res.json({ data: [] });
+  try {
+    const users = await prisma.user.findMany({
+      where: { email: { in: DEMO_ACCOUNTS.map(a => a.email) }, isActive: true },
+      select: { email: true, role: true, fullName: true },
+    });
+    const data = DEMO_ACCOUNTS.flatMap(({ key, email, role }) => {
+      const user = users.find(u => u.email.toLowerCase() === email && u.role === role);
+      return user ? [{ key, fullName: user.fullName }] : [];
+    });
+    return res.json({ data });
+  } catch (error) {
+    return handleControllerError(res, 'demoAccounts', error);
+  }
+};
+
+export const demoLogin = async (req: Request, res: Response) => {
+  try {
+    const account = DEMO_ACCOUNTS.find(a => a.key === req.body.account);
+    if (!account) throw new AppError('Không tìm thấy tài khoản demo!', 404);
+    const user = await prisma.user.findUnique({ where: { email: account.email } });
+    if (!user || user.email.toLowerCase() !== account.email || user.role !== account.role) {
+      throw new AppError('Không tìm thấy tài khoản demo!', 404);
+    }
+    return await startSession(res, user, account.role);
+  } catch (error) {
+    return handleControllerError(res, 'demoLogin', error);
+  }
+};
+
 export const login = async (req: Request, res: Response) => {
   try {
     const { email, password } = req.body;
@@ -103,33 +166,7 @@ export const login = async (req: Request, res: Response) => {
       return res.status(401).json({ message: 'Email hoặc mật khẩu không chính xác!' });
     }
 
-    // Chỉ kiểm tra trạng thái khoá sau khi xác minh mật khẩu để tránh lộ tài khoản.
-    const session = await runWithDeadlockRetry(async (tx) => {
-      const current = await lockSessionUser(tx, user.id);
-      if (!current || current.tokenVersion !== user.tokenVersion) {
-        throw new AppError('Email hoặc mật khẩu không chính xác!', 401);
-      }
-      if (!current.isActive) {
-        throw new AppError('Tài khoản đã bị khoá. Vui lòng liên hệ quản trị viên!', 403);
-      }
-      const token = signAccessToken(current);
-      const refresh = await issueRefreshToken(tx, current, new Date());
-      return { token, refresh, role: current.role };
-    });
-    setRefreshCookie(res, session.refresh);
-
-    return res.json({
-      message: 'Đăng nhập thành công!',
-      token: session.token,
-      user: {
-        id: user.id,
-        email: user.email,
-        fullName: user.fullName,
-        avatarUrl: user.avatarUrl,
-        role: session.role,
-        emailVerifiedAt: user.emailVerifiedAt,
-      },
-    });
+    return await startSession(res, user);
   } catch (error) {
     return handleControllerError(res, 'login', error);
   }
