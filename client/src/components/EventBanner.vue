@@ -1,10 +1,14 @@
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue';
-import { resolveMediaUrl } from '../utils/media';
+import { mediaSrcset, resolveMediaUrl } from '../utils/media';
 
 const props = defineProps<{
   src?: string | null;
   alt: string;
+  /** Bề rộng ảnh trên màn hình, để trình duyệt chọn cỡ ảnh vừa đủ. */
+  sizes?: string;
+  /** Ảnh chính đầu trang: tải ngay thay vì chờ cuộn tới. */
+  eager?: boolean;
 }>();
 
 /**
@@ -37,6 +41,9 @@ watch(
   <div class="w-full h-full overflow-hidden">
     <img
       v-if="resolvedSrc && !broken"
+      :loading="eager ? 'eager' : 'lazy'"
+      :sizes="sizes ?? '100vw'"
+      :srcset="mediaSrcset(src)"
       :src="resolvedSrc"
       :alt="alt"
       class="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"

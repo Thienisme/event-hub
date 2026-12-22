@@ -36,6 +36,7 @@ export const listMyEvents = async (req: Request, res: Response) => {
           endTime: true,
           cancelledAt: true,
           cancelReason: true,
+          isSandbox: true,
           createdAt: true,
           organization: {
             select: {

@@ -247,14 +247,42 @@ export const createOrder = async (req: Request, res: Response) => {
  * trả hết mọi đơn sẽ làm response phình dần. Cùng dạng với listAllEvents:
  * `{ message, data, pagination }`.
  */
+/**
+ * Điều kiện của từng mục trong "Vé của tôi". Cùng quy tắc hiển thị với client:
+ * đơn của sự kiện đã huỷ và đơn PENDING quá hạn giữ chỗ (job chưa kịp quét) đều là "đã đóng".
+ */
+const myOrdersFilters = (userId: string, now: Date) => {
+  const eventCancelled: Prisma.OrderWhereInput = {
+    tickets: { some: { ticketType: { event: { cancelledAt: { not: null } } } } },
+  };
+  return {
+    all: { userId },
+    PENDING: { userId, status: 'PENDING', expiresAt: { gt: now }, NOT: eventCancelled },
+    CONFIRMED: { userId, status: 'CONFIRMED', NOT: eventCancelled },
+    closed: {
+      userId,
+      OR: [
+        { status: { in: ['CANCELLED', 'EXPIRED'] } },
+        { status: 'PENDING', OR: [{ expiresAt: null }, { expiresAt: { lte: now } }] },
+        eventCancelled,
+      ],
+    },
+  } satisfies Record<string, Prisma.OrderWhereInput>;
+};
+
 export const MYOrders = async (req: Request, res: Response) => {
   try {
-    const userId = req.user?.userId;
+    const userId = req.user!.userId;
     const { page, limit, skip } = parsePagination(req.query);
 
-    const where = { userId };
+    const now = new Date();
+    const filters = myOrdersFilters(userId, now);
+    // Giá trị lạ thì coi như không lọc, giống các API danh sách khác.
+    const status = String(req.query.status ?? '');
+    const tab = Object.hasOwn(filters, status) ? status as keyof typeof filters : 'all';
+    const where = filters[tab];
 
-    const [orders, total] = await Promise.all([
+    const [orders, all, pending, confirmed, closed, upcomingEvents] = await Promise.all([
       prisma.order.findMany({
         where,
         include: {
@@ -275,8 +303,23 @@ export const MYOrders = async (req: Request, res: Response) => {
         skip,
         take: limit,
       }),
-      prisma.order.count({ where }),
+      prisma.order.count({ where: filters.all }),
+      prisma.order.count({ where: filters.PENDING }),
+      prisma.order.count({ where: filters.CONFIRMED }),
+      prisma.order.count({ where: filters.closed }),
+      // Sự kiện sắp tới mà người mua còn giữ ít nhất một vé.
+      prisma.event.count({
+        where: {
+          cancelledAt: null,
+          startTime: { gt: now },
+          ticketTypes: { some: { tickets: { some: {
+            order: { userId, status: 'CONFIRMED' }, OR: [{ holderId: null }, { holderId: userId }],
+          } } } },
+        },
+      }),
     ]);
+    const counts = { all, PENDING: pending, CONFIRMED: confirmed, closed };
+    const total = counts[tab];
 
     // Vé người mua đã chuyển đi: ẩn qrCode (đã là mã của người nhận), chỉ báo tên người nhận.
     const data = orders.map(({ tickets, ...order }) => ({
@@ -317,6 +360,8 @@ export const MYOrders = async (req: Request, res: Response) => {
       message: 'Lấy danh sách đơn hàng thành công!',
       serverTime: new Date().toISOString(),
       data,
+      counts,
+      upcomingEvents,
       receivedTickets,
       pagination: { total, page, limit, totalPages: Math.ceil(total / limit) },
     });

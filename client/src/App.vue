@@ -10,6 +10,7 @@ import UserAvatar from './components/UserAvatar.vue';
 import AppToast from './components/AppToast.vue';
 import HeaderSearch from './components/HeaderSearch.vue';
 import ThemeToggle from './components/ThemeToggle.vue';
+import { ORG_ROLES, ORG_ROLE_LABELS } from './utils/orgRoles';
 
 const resendBusy = ref(false);
 const resendMessage = ref('');
@@ -35,7 +36,13 @@ const roleLabel = computed(() => {
   switch (authStore.user?.role) {
     case 'ADMIN': return 'Quản trị viên';
     case 'ORGANIZER': return 'Nhà tổ chức';
-    case 'CUSTOMER': return 'Khách hàng';
+    case 'CUSTOMER': {
+      // Vai trò trong nhóm nói đúng việc người này làm hơn là "Khách hàng".
+      const orgRoles = authStore.user.organizations?.map(org => org.role) ?? [];
+      const orgRole = ORG_ROLES.find(role => orgRoles.includes(role));
+      if (orgRole) return ORG_ROLE_LABELS[orgRole];
+      return authStore.isCheckInStaff ? 'Soát vé' : 'Khách hàng';
+    }
     default: return '';
   }
 });
@@ -200,7 +207,8 @@ const handleLogout = () => {
         </button>
       </div>
     </div>
-    <main id="main-content" tabindex="-1" class="flex-1">
+    <!-- Cao tối thiểu một màn hình: trang tải sau footer, nếu không footer hiện trước rồi bị đẩy xuống. -->
+    <main id="main-content" tabindex="-1" class="min-h-screen flex-1">
       <RouterView />
     </main>
     <footer v-if="showNavbar" class="site-footer border-t border-border bg-background text-foreground px-4 sm:px-6 lg:px-8">

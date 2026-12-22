@@ -234,6 +234,12 @@ async function testReencoding(organizer) {
   if (resized.status === 201 && resized.body && resized.body.url) {
     const res = await fetch(`${ORIGIN}${resized.body.url}`);
     const metadata = await sharp(Buffer.from(await res.arrayBuffer())).metadata();
+    const thumb = await fetch(`${res.url}?w=480`);
+    const thumbSize = await sharp(Buffer.from(await thumb.arrayBuffer())).metadata();
+    check('?w=480 trả ảnh rộng 480', thumb.status === 200 && thumbSize.width === 480 && thumbSize.height === 240);
+    const odd = await fetch(`${res.url}?w=481`);
+    const oddSize = await sharp(Buffer.from(await odd.arrayBuffer())).metadata();
+    check('?w không cho phép -> trả ảnh gốc', odd.status === 200 && oddSize.width === 1920);
     check('ảnh thu nhỏ đúng 1920x960', res.status === 200 && metadata.format === 'webp' && metadata.width === 1920 && metadata.height === 960);
   }
 

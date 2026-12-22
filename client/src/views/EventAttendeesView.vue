@@ -88,6 +88,7 @@ interface BroadcastItem {
 
 interface BroadcastsResponse {
   broadcasts: BroadcastItem[];
+  canSend: boolean;
   limit: number;
   remainingToday: number;
 }
@@ -124,6 +125,8 @@ const currentPage = ref(1);
 const exporting = ref(false);
 
 const broadcasts = ref<BroadcastItem[]>([]);
+// Kế toán xem được khách và lịch sử nhưng không được gửi email.
+const canSendBroadcast = ref(false);
 const broadcastLimit = ref(3);
 const broadcastRemaining = ref(3);
 const broadcastsLoading = ref(false);
@@ -331,6 +334,7 @@ async function fetchBroadcasts(id: string, signal?: AbortSignal) {
     if (signal?.aborted) return;
     const payload = unwrapData(data);
     broadcasts.value = payload.broadcasts;
+    canSendBroadcast.value = payload.canSend;
     broadcastLimit.value = payload.limit;
     broadcastRemaining.value = payload.remainingToday;
   } catch (error) {
@@ -357,6 +361,7 @@ function resetState() {
   currentPage.value = 1;
 
   broadcasts.value = [];
+  canSendBroadcast.value = false;
   broadcastLimit.value = 3;
   broadcastRemaining.value = 3;
   broadcastsLoaded.value = false;
@@ -713,7 +718,7 @@ async function submitBroadcast() {
       </section>
 
       <!-- Khối gửi email cho khách -->
-      <Card class="gap-4 rounded-lg border border-border bg-background p-5 shadow-none ring-0 sm:p-6">
+      <Card v-if="canSendBroadcast" class="gap-4 rounded-lg border border-border bg-background p-5 shadow-none ring-0 sm:p-6">
         <div class="space-y-1">
           <h2 class="flex items-center gap-2 text-lg font-semibold tracking-tight">
             <Mail class="size-4 text-muted-foreground" aria-hidden="true" />Gửi email cho khách

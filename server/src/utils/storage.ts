@@ -1,6 +1,6 @@
 import { randomUUID } from 'crypto';
 import { mkdirSync } from 'fs';
-import { writeFile } from 'fs/promises';
+import { readFile, writeFile } from 'fs/promises';
 import path from 'path';
 import sharp from 'sharp';
 import { AppError } from './errors';
@@ -115,4 +115,38 @@ export const readStoredImage = async (name: string): Promise<{ mime: string; dat
     where: { name },
     select: { mime: true, data: true },
   });
+};
+
+/** Bề rộng được phép xin qua `?w=` (khớp IMAGE_WIDTHS ở client/src/utils/media.ts). */
+const IMAGE_WIDTHS = ['480', '1200'];
+const MAX_CACHED_IMAGES = 60;
+const resizedImages = new Map<string, Promise<Buffer | null>>();
+
+/**
+ * Ảnh thu nhỏ cho thẻ sự kiện và điện thoại. Chỉ nhận vài bề rộng cố định và giữ kết
+ * quả trong RAM, để không ai bắt server encode ảnh liên tục. Trả null khi tên, bề rộng
+ * không hợp lệ hoặc không có ảnh: nơi gọi phục vụ ảnh gốc như bình thường.
+ */
+export const readResizedImage = (name: string, width: unknown): Promise<Buffer | null> => {
+  if (typeof width !== 'string' || !IMAGE_WIDTHS.includes(width)
+    || !UPLOADED_IMAGE_PATH.test(UPLOAD_URL_PREFIX + name)) return Promise.resolve(null);
+  const key = `${width}/${name}`;
+  let image = resizedImages.get(key);
+  // Xoá rồi thêm lại để mục vừa dùng nằm cuối; khi đầy thì bỏ mục lâu không dùng nhất.
+  resizedImages.delete(key);
+  image ??= (async () => {
+    const original = STORAGE_DRIVER === 'db'
+      ? (await readStoredImage(name))?.data
+      : await readFile(path.join(UPLOAD_DIR, name)).catch(() => null);
+    if (!original) return null;
+    return sharp(original, { limitInputPixels: 40_000_000 })
+      .resize({ width: Number(width), withoutEnlargement: true })
+      .webp({ quality: 78 })
+      .toBuffer();
+  })();
+  resizedImages.set(key, image);
+  if (resizedImages.size > MAX_CACHED_IMAGES) resizedImages.delete(resizedImages.keys().next().value!);
+  const forget = () => { if (resizedImages.get(key) === image) resizedImages.delete(key); };
+  image.then((data) => { if (!data) forget(); }, forget);
+  return image;
 };

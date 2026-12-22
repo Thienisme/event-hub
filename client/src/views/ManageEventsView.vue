@@ -297,7 +297,7 @@ onUnmounted(() => {
             >
               <div class="flex flex-col gap-4 sm:grid sm:grid-cols-[160px_minmax(0,1fr)] lg:grid-cols-[160px_minmax(0,1fr)_auto] lg:items-center">
                 <div class="aspect-video w-full overflow-hidden rounded-lg">
-                  <EventBanner :src="event.bannerUrl" :alt="event.title">
+                  <EventBanner :src="event.bannerUrl" :alt="event.title" sizes="(min-width: 640px) 160px, 100vw">
                     <template #placeholder>
                       <div class="flex h-full w-full items-center justify-center bg-tone-soft">
                         <div class="rounded-md bg-tone px-2 py-1 text-center text-tone-foreground">
@@ -319,6 +319,7 @@ onUnmounted(() => {
                         {{ event.title }}
                       </router-link>
                     </h3>
+                    <Badge v-if="event.isSandbox" variant="outline">Sự kiện thử</Badge>
                     <Badge v-if="event.cancelledAt" variant="destructive">Đã huỷ</Badge>
                     <Badge v-else :variant="PHASE_META[phaseOf(event)].variant">{{ PHASE_META[phaseOf(event)].label }}</Badge>
                   </div>
@@ -391,7 +392,7 @@ onUnmounted(() => {
                       <DropdownMenuItem v-if="hasPermission(event, 'attendee.view')" as-child class="sm:hidden">
                         <router-link :to="{ name: 'EventAttendees', params: { id: event.id } }"><ClipboardList class="size-4" aria-hidden="true" />Khách tham dự</router-link>
                       </DropdownMenuItem>
-                      <DropdownMenuItem v-if="!event.cancelledAt && hasPermission(event, 'event.edit')" as-child>
+                      <DropdownMenuItem v-if="!event.cancelledAt && hasPermission(event, 'event.edit') && (event.isSandbox || !auth.user?.isDemo)" as-child>
                         <router-link :to="{ name: 'EditEvent', params: { id: event.id } }"><Pencil class="size-4" aria-hidden="true" />Sửa</router-link>
                       </DropdownMenuItem>
                       <DropdownMenuItem v-if="hasPermission(event, 'dashboard.view')" as-child>

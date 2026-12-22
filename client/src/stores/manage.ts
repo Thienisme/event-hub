@@ -22,6 +22,7 @@ export interface ManagedEvent {
   endTime: string;
   cancelledAt: string | null;
   cancelReason: string | null;
+  isSandbox: boolean;
   pendingRefunds: number;
   createdAt: string;
   ticketTypes: ManagedTicketType[];

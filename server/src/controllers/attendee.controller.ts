@@ -1,4 +1,4 @@
-import { loadEventWithPermission } from '../utils/orgPermissions';
+import { getOrganizationPermissions, loadEventWithPermission } from '../utils/orgPermissions';
 import { Prisma } from '@prisma/client';
 import { Request, Response } from 'express';
 import prisma from '../utils/prisma';
@@ -93,6 +93,7 @@ function recentBroadcasts(eventId: string): Prisma.EventBroadcastWhereInput {
 export const listBroadcasts = async (req: Request, res: Response) => {
   try {
     const event = await loadEventWithPermission(req, req.params.id, 'attendee.view');
+    const canSend = (await getOrganizationPermissions(req, event.organizationId)).includes('attendee.broadcast');
     const [rows, used] = await prisma.$transaction([
       prisma.eventBroadcast.findMany({
         where: { eventId: event.id },
@@ -108,7 +109,7 @@ export const listBroadcasts = async (req: Request, res: Response) => {
     const broadcasts = rows.map(({ sentBy, ...row }) => ({
       ...row, sentByName: sentBy?.fullName ?? 'Tài khoản đã xoá',
     }));
-    return res.json({ broadcasts, limit: BROADCAST_LIMIT, remainingToday: Math.max(0, BROADCAST_LIMIT - used) });
+    return res.json({ broadcasts, canSend, limit: BROADCAST_LIMIT, remainingToday: Math.max(0, BROADCAST_LIMIT - used) });
   } catch (error) {
     return handleControllerError(res, 'listBroadcasts', error);
   }
