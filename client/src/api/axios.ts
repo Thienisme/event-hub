@@ -16,7 +16,7 @@ const clientOptions = {
 };
 const apiClient = axios.create(clientOptions);
 const refreshClient = axios.create(clientOptions);
-const refreshExcludedPaths = new Set(['/auth/login', '/auth/refresh', '/auth/logout', '/auth/register']);
+const refreshExcludedPaths = new Set(['/auth/login', '/auth/demo-login', '/auth/refresh', '/auth/logout', '/auth/register']);
 
 type RetryConfig = InternalAxiosRequestConfig & { _retried?: boolean };
 let refreshRequest: Promise<string> | null = null;

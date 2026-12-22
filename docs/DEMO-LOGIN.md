@@ -1,0 +1,28 @@
+# Đăng nhập nhanh bằng tài khoản demo
+
+Trên trang đăng nhập, chọn một vai trò trong **Dùng thử nhanh** để vào ngay. Các phiên dùng chung dữ liệu của từng tài khoản. Chỉ bật trên môi trường dành cho trình diễn.
+
+| Vai trò | Tài khoản | Chức năng chính |
+|---|---|---|
+| Khách hàng | khach@eventhub.demo | Đặt vé, xem QR |
+| Chủ nhóm | organizer@eventhub.demo | Quản lý sự kiện của nhóm |
+| Quản lý | quanly@eventhub.demo | Sự kiện, mã giảm giá, thống kê |
+| Kế toán | ketoan@eventhub.demo | Thống kê, ghi nhận hoàn tiền |
+| Soát vé | soatve@eventhub.demo | Quét vé tại sự kiện được gán |
+| Quản trị | quantri@eventhub.demo | Chỉ xem |
+
+## Chuẩn bị và bật tính năng
+
+Trong `server/`, trỏ `DATABASE_URL` tới database demo. Cần có nhóm do organizer@eventhub.demo sở hữu. Với database mới, `npm run seed:demo` tạo cả dữ liệu mẫu và tài khoản. Lệnh này đặt lại dữ liệu demo cũ.
+
+Để bổ sung tài khoản trên database đã có sự kiện, chạy `npm run seed:demo-accounts` để xem đích và kế hoạch, sau đó chạy `npm run seed:demo-accounts -- --yes`. Script giữ mật khẩu cũ, dừng nếu sai vai trò và không xoá sự kiện, đơn hay vé. Tài khoản mới dùng `SEED_DEMO_PASSWORD` hoặc mật khẩu ngẫu nhiên nếu thiếu. Quản trị mới luôn dùng mật khẩu ngẫu nhiên riêng.
+
+Script chọn nhóm OWNER lâu nhất, đặt vai trò quản lý và kế toán, gỡ khách và nhân viên soát vé khỏi thành viên nhóm. Nhân viên được gán vào sự kiện chưa kết thúc, chưa huỷ và còn chỗ trong giới hạn 20 người. Chạy lại để gán thêm sự kiện mới.
+
+Đặt `DEMO_LOGIN_ENABLED=true` rồi khởi động lại server. Đặt `false` hoặc bỏ biến để ẩn danh sách và tắt đăng nhập nhanh. Thao tác này không thu hồi phiên cũ. Quản trị demo luôn chỉ xem, các tài khoản demo khác hết hạn chế riêng khi tắt cờ.
+
+## Giới hạn
+
+Khi bật cờ, mọi tài khoản đuôi `@eventhub.demo` được che email ngoài miền demo trong JSON và CSV. Tuỳ quyền hiện có, có thể đặt và thanh toán vé, dùng phòng chờ và danh sách chờ, chuyển vé trong miền demo, tạo hoặc sửa sự kiện, tải ảnh, quản lý mã giảm giá, soát vé và ghi nhận hoàn tiền.
+
+Mặc định chặn các thao tác ghi còn lại, gồm đổi hồ sơ, đổi mật khẩu, đăng xuất mọi thiết bị, gửi email hàng loạt, sửa thành viên hoặc nhân viên, huỷ và xoá sự kiện. Quản trị demo không được ghi và chỉ tìm người dùng theo tên. Hệ thống luôn chặn đăng ký miền demo và bỏ qua thư Brevo gửi tới miền này.

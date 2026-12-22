@@ -4,12 +4,9 @@ Hệ thống bán vé sự kiện full-stack (Vue 3 + Express + MySQL + Redis). 
 
 **Demo:** https://eventhub.truongvanthi3n.cv (Render free nên lần đầu có thể chờ ~30 giây)
 
-| Tài khoản demo | Vai trò |
-|---|---|
-| `khach@eventhub.demo` | Khách hàng |
-| `organizer@eventhub.demo` | Nhà tổ chức |
+Trên trang đăng nhập, chọn **Dùng thử nhanh** để vào vai khách hàng, chủ nhóm, quản lý, kế toán, nhân viên soát vé hoặc quản trị (chỉ xem). Không cần mật khẩu. Xem [tài khoản, giới hạn và cách bật demo](docs/DEMO-LOGIN.md).
 
-Mật khẩu: `demo12345`. Thanh toán VNPay/MoMo ở chế độ sandbox, demo có thêm nút thanh toán giả lập.
+Thanh toán VNPay/MoMo ở chế độ sandbox, demo có thêm nút thanh toán giả lập.
 
 ## Tính năng
 

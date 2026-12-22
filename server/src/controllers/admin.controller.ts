@@ -1,3 +1,4 @@
+import { DEMO_ADMIN_EMAIL, isRestrictedDemo } from '../config/demo';
 import { runWithDeadlockRetry } from '../utils/deadlockRetry';
 import { Request, Response } from 'express';
 import { Prisma, Role } from '@prisma/client';
@@ -49,7 +50,7 @@ const lockAndCountActiveAdmins = async (
   tx: Prisma.TransactionClient
 ): Promise<number> => {
   const rows = await tx.$queryRaw<Array<{ id: string }>>`
-    SELECT id FROM \`users\` WHERE \`role\` = 'ADMIN' AND \`isActive\` = 1 FOR UPDATE
+    SELECT id FROM \`users\` WHERE \`role\` = 'ADMIN' AND \`isActive\` = 1 AND email <> ${DEMO_ADMIN_EMAIL} FOR UPDATE
   `;
   return rows.length;
 };
@@ -71,7 +72,7 @@ export const listUsers = async (req: Request, res: Response) => {
       ...(search
         ? {
             OR: [
-              { email: { contains: search } },
+              ...(isRestrictedDemo(req.user!.email ?? '') ? [] : [{ email: { contains: search } }]),
               { fullName: { contains: search } },
             ],
           }
@@ -161,7 +162,7 @@ export const updateUserRole = async (req: Request, res: Response) => {
 
       // Đây là admin đang hoạt động cuối cùng -> hạ quyền nó là hệ thống không
       // còn ai quản trị được.
-      if (target.role === 'ADMIN' && role !== 'ADMIN' && activeAdmins <= 1) {
+      if (target.role === 'ADMIN' && role !== 'ADMIN' && target.email.toLowerCase() !== DEMO_ADMIN_EMAIL && activeAdmins <= 1) {
         throw new LastAdminError('Không thể hạ quyền admin cuối cùng của hệ thống!');
       }
 
@@ -230,7 +231,7 @@ export const updateUserStatus = async (req: Request, res: Response) => {
       const activeAdmins = await lockAndCountActiveAdmins(tx);
 
       // Khoá admin đang hoạt động cuối cùng -> không còn ai quản trị được.
-      if (target.role === 'ADMIN' && target.isActive && !isActive && activeAdmins <= 1) {
+      if (target.role === 'ADMIN' && target.isActive && !isActive && target.email.toLowerCase() !== DEMO_ADMIN_EMAIL && activeAdmins <= 1) {
         throw new LastAdminError('Không thể khoá admin cuối cùng của hệ thống!');
       }
 

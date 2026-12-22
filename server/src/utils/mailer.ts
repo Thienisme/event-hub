@@ -1,3 +1,4 @@
+import { isDemoEmail } from '../config/demo';
 import { randomUUID } from 'crypto';
 import { mkdir, writeFile } from 'fs/promises';
 import path from 'path';
@@ -27,6 +28,7 @@ export async function sendMail(mail: Mail): Promise<void> {
     return;
   }
   if (driver !== 'brevo') throw new Error('MAIL_DRIVER không hợp lệ');
+  if (isDemoEmail(mail.to)) return;
   const sender = process.env.MAIL_FROM?.match(/^\s*(.*?)\s*<([^<>\s]+@[^<>\s]+)>\s*$/);
   if (!sender || !process.env.BREVO_API_KEY) throw new Error('Thiếu cấu hình gửi email Brevo');
   const response = await fetch('https://api.brevo.com/v3/smtp/email', {

@@ -1,3 +1,4 @@
+import { DEMO_ACCOUNTS } from '../config/demo';
 import { z } from 'zod';
 import { Prisma } from '@prisma/client';
 import { UPLOADED_IMAGE_PATH } from './storage';
@@ -36,6 +37,10 @@ export const registerSchema = z.object({
 /**
  * Schema validation cho đăng nhập.
  */
+export const demoLoginSchema = z.object({
+  account: z.enum(DEMO_ACCOUNTS.map(a => a.key), { error: 'Tài khoản demo không hợp lệ!' }),
+});
+
 export const loginSchema = z.object({
   email: z.string().email('Email không hợp lệ!'),
   password: z.string().min(1, 'Mật khẩu không được để trống!'),

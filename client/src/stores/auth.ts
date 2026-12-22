@@ -10,6 +10,7 @@ import type { OrgRole } from '@/utils/orgRoles';
 export type UserRole = 'CUSTOMER' | 'ORGANIZER' | 'ADMIN';
 
 export interface User {
+  isDemo?: boolean;
   id: string;
   fullName: string;
   avatarUrl?: string | null;
@@ -49,7 +50,15 @@ export const useAuthStore = defineStore('auth', () => {
 
   // Đăng nhập
   async function login(credentials: { email: string; password: string }) {
-    const response = await apiClient.post('/auth/login', credentials);
+    return signIn('/auth/login', credentials);
+  }
+
+  function demoLogin(account: string) {
+    return signIn('/auth/demo-login', { account });
+  }
+
+  async function signIn(path: string, body: object) {
+    const response = await apiClient.post(path, body);
     token.value = response.data.token;
     user.value = response.data.user;
     
@@ -163,6 +172,7 @@ export const useAuthStore = defineStore('auth', () => {
     isCheckInStaff,
     refreshCheckInStaff,
     login,
+    demoLogin,
     updateProfile,
     updateAvatar,
     removeAvatar,

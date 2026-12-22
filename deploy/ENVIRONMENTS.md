@@ -43,6 +43,7 @@ Service `eventhub` → **Environment**. 🔒 là bí mật: chỉ nằm trên Re
 | `SERVE_CLIENT_DIR` | `/app/public` | `render.yaml` |
 | `SENTRY_DSN` | DSN dùng chung cho server và bản build Vue. Để trống thì tắt Sentry | Tự đặt (`sync: false`) |
 | `CF_BEACON_TOKEN` | Token Cloudflare Web Analytics (dash.cloudflare.com → Web Analytics). Dùng lúc build Vue và để server mở CSP. Không bí mật (nằm công khai trong trang). Để trống thì không đếm lượt truy cập | Tự đặt (`sync: false`) |
+| `DEMO_LOGIN_ENABLED` | `true` bật [đăng nhập nhanh demo](../docs/DEMO-LOGIN.md), mặc định tắt | `render.yaml` |
 | `NODE_ENV` | `production` | `render.yaml` |
 | `TRUST_PROXY` | `1` (sau proxy của Render) | `render.yaml` |
 | `TZ` | `Asia/Ho_Chi_Minh` | `render.yaml` |
@@ -100,7 +101,7 @@ cd server
 set -a; . ./.env.render.local; set +a
 echo "$DATABASE_URL" | sed -E 's#^[a-z]+://[^@]*@##'   # phải ra gateway01...tidbcloud.com:4000/eventhub...; rỗng là file sai
 npm run seed        # tài khoản admin@test.com với SEED_ADMIN_PASSWORD
-npm run seed:demo   # 3 tài khoản demo + 12 sự kiện có ảnh
+npm run seed:demo   # tài khoản demo và sự kiện có ảnh
 ```
 
 Không đặt `SEED_ADMIN_PASSWORD` thì admin có mật khẩu mặc định `admin12345`, rất nguy hiểm trên web public.

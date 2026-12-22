@@ -127,7 +127,7 @@ const cancelMessage = computed(() => {
 const handleActionError = async (error: any, fallback: string) => {
   const status = error.response?.status;
 
-  if (status === 401 || status === 403) {
+  if (status === 401 || (status === 403 && error.response?.data?.code !== 'DEMO_RESTRICTED')) {
     authStore.logout();
     router.push({ name: 'Login', query: { redirect: route.fullPath } });
     return;
