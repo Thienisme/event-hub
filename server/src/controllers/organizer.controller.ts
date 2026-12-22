@@ -20,12 +20,25 @@ export const listMyEvents = async (req: Request, res: Response) => {
     const { page, limit, skip } = parsePagination(req.query);
     const where = myEventsWhere(req);
 
-    const [events, total] = await Promise.all([
+    // Sự kiện còn hiệu lực lên trước (gần nhất trước), rồi tới sự kiện đã kết thúc hoặc đã huỷ
+    // (mới nhất trước). Prisma không sắp theo điều kiện được nên đọc hai nhóm nối tiếp nhau.
+    const now = new Date();
+    const activeWhere: Prisma.EventWhereInput = { AND: [where, { cancelledAt: null, endTime: { gt: now } }] };
+    const pastWhere: Prisma.EventWhereInput = {
+      AND: [where, { OR: [{ cancelledAt: { not: null } }, { endTime: { lte: now } }] }],
+    };
+    const [activeCount, pastCount] = await Promise.all([
+      prisma.event.count({ where: activeWhere }),
+      prisma.event.count({ where: pastWhere }),
+    ]);
+    const total = activeCount + pastCount;
+    const activeTake = Math.min(limit, Math.max(0, activeCount - skip));
+    const findGroup = (group: Prisma.EventWhereInput, direction: Prisma.SortOrder, groupSkip: number, take: number) =>
       prisma.event.findMany({
-        where,
-        orderBy: { createdAt: 'desc' },
-        skip,
-        take: limit,
+        where: group,
+        orderBy: [{ startTime: direction }, { id: 'asc' }],
+        skip: groupSkip,
+        take,
         select: {
           id: true,
           title: true,
@@ -55,9 +68,12 @@ export const listMyEvents = async (req: Request, res: Response) => {
             },
           },
         },
-      }),
-      prisma.event.count({ where }),
+      });
+    const [active, past] = await Promise.all([
+      activeTake > 0 ? findGroup(activeWhere, 'asc', skip, activeTake) : [],
+      activeTake < limit ? findGroup(pastWhere, 'desc', Math.max(0, skip - activeCount), limit - activeTake) : [],
     ]);
+    const events = [...active, ...past];
 
     const refunds = events.length ? await prisma.$queryRaw<Array<{ eventId: string; pending: bigint }>>`
       SELECT tt.eventId, COUNT(DISTINCT o.id) AS pending

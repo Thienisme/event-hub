@@ -234,7 +234,7 @@ onUnmounted(() => {
         </Card>
         <Card class="gap-0 p-4">
           <p class="text-xs text-muted-foreground">Doanh thu</p>
-          <p class="mt-1 break-words font-mono text-xl sm:text-2xl font-semibold tabular-nums text-foreground">
+          <p class="mt-1 break-words font-mono text-base leading-7 sm:text-2xl font-semibold tabular-nums text-foreground">
             {{ formatPrice(manageStore.stats?.revenue ?? 0) }}
           </p>
         </Card>

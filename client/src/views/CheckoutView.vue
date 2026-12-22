@@ -65,7 +65,7 @@ const message = (error: any, fallback: string): string => error?.response?.data?
 async function refreshOrder() {
   if (!order.value) return;
   order.value = await store.fetchOrder(order.value.id);
-  if (order.value.status === 'CONFIRMED') await router.replace({ name: 'MyOrders' });
+  if (order.value.status === 'CONFIRMED') await router.replace({ name: 'MyOrders', query: { order: order.value.id } });
 }
 let version = 0;
 async function load() {
@@ -89,7 +89,7 @@ async function load() {
     providers.value = [...enabled].sort((a, b) => PROVIDER_ORDER.indexOf(a) - PROVIDER_ORDER.indexOf(b));
     // Khách dùng thử không cần rời trang sang cổng thật.
     selected.value = authStore.user?.isDemo && providers.value.includes('MOCK') ? 'MOCK' : providers.value[0];
-    if (current.status === 'CONFIRMED') await router.replace({ name: 'MyOrders' });
+    if (current.status === 'CONFIRMED') await router.replace({ name: 'MyOrders', query: { order: order.value.id } });
   } catch (error) {
     if (currentVersion === version) loadError.value = message(error, 'Không tải được thông tin thanh toán!');
   } finally {
@@ -137,7 +137,7 @@ async function pay() {
       if (!response.data.order) throw new Error('Thiếu kết quả thanh toán');
     }
     toast.success('Thanh toán thành công');
-    await router.push({ name: 'MyOrders' });
+    await router.push({ name: 'MyOrders', query: { order: order.value.id } });
   } catch (error) {
     toast.error(message(error, 'Không tạo được phiên thanh toán, vui lòng thử lại!'));
     await refreshOrder().catch(() => {});
@@ -158,8 +158,8 @@ async function cancel() {
 </script>
 
 <template>
-  <div class="min-h-screen bg-surface py-8 text-foreground sm:py-12">
-    <div class="mx-auto max-w-6xl space-y-8 px-4 sm:px-6">
+  <div class="min-h-screen bg-surface pt-8 text-foreground sm:pt-12">
+    <div class="mx-auto max-w-6xl space-y-8 px-4 pb-8 sm:px-6 sm:pb-12">
       <h1 class="text-3xl font-extrabold tracking-tight sm:text-4xl">Thanh toán</h1>
       <DataState :loading="loading" :error="loadError" error-title="Không tải được đơn hàng" @retry="load">
         <template v-if="order">
@@ -219,9 +219,9 @@ async function cancel() {
                 <div class="flex flex-wrap items-center justify-between gap-2 border-t-2 border-dashed border-paper-foreground/25 pt-5"><span class="font-semibold">Tổng cộng</span><span class="font-mono text-2xl font-bold text-brand tabular-nums">{{ formatPrice(order.totalAmount) }}</span></div>
               </Card>
               <div class="order-3 min-w-0 space-y-3 text-center lg:order-none">
-                <p class="flex items-center justify-center gap-2 text-sm" :class="{ 'text-danger': remaining < 120 }"><Timer class="size-4 shrink-0" :class="remaining < 120 ? 'text-danger' : 'text-warning'" aria-hidden="true" /><span v-if="remaining > 0">Vé được giữ trong <strong class="tabular-nums font-semibold">{{ countdown }}</strong></span><span v-else role="status">Hết thời gian giữ vé</span></p>
-                <Button v-if="remaining === 0" variant="outline" class="w-full" @click="router.push(eventRoute)">Chọn lại vé</Button>
-                <Button class="h-auto min-h-11 w-full whitespace-normal bg-brand py-3 text-brand-foreground hover:bg-brand/90" :disabled="locked || (!free && !selected)" @click="pay">{{ busy ? 'Đang chuyển tới cổng thanh toán...' : free ? 'Xác nhận nhận vé' : `Thanh toán ${formatPrice(order.totalAmount)}` }}</Button>
+                <p class="hidden lg:flex items-center justify-center gap-2 text-sm" :class="{ 'text-danger': remaining < 120 }"><Timer class="size-4 shrink-0" :class="remaining < 120 ? 'text-danger' : 'text-warning'" aria-hidden="true" /><span v-if="remaining > 0">Vé được giữ trong <strong class="tabular-nums font-semibold">{{ countdown }}</strong></span><span v-else role="status">Hết thời gian giữ vé</span></p>
+                <Button v-if="remaining === 0" variant="outline" class="hidden w-full lg:inline-flex" @click="router.push(eventRoute)">Chọn lại vé</Button>
+                <Button class="hidden h-auto min-h-11 w-full whitespace-normal bg-brand lg:inline-flex py-3 text-brand-foreground hover:bg-brand/90" :disabled="locked || (!free && !selected)" @click="pay">{{ busy ? 'Đang chuyển tới cổng thanh toán...' : free ? 'Xác nhận nhận vé' : `Thanh toán ${formatPrice(order.totalAmount)}` }}</Button>
                 <p class="flex items-start justify-center gap-1.5 text-xs leading-5 text-muted-foreground"><LockKeyhole class="mt-0.5 size-4 shrink-0" aria-hidden="true" /><span>Thanh toán được bảo mật bởi cổng thanh toán</span></p>
                 <Button variant="link" :disabled="busy || promoBusy" @click="cancelOpen = true">Huỷ đơn</Button>
               </div>
@@ -229,6 +229,17 @@ async function cancel() {
           </div>
         </template>
       </DataState>
+    </div>
+    <!-- Điện thoại: tổng tiền, đồng hồ giữ vé và nút thanh toán luôn ở cuối màn hình. Máy tính đã có ở cột phải. -->
+    <div v-if="order?.status === 'PENDING' && !loading" class="sticky bottom-0 z-30 border-t border-border bg-background px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6 lg:hidden">
+      <div class="mx-auto flex max-w-6xl items-center justify-between gap-3">
+        <div class="min-w-0">
+          <p class="font-mono text-lg font-bold leading-tight tabular-nums text-brand">{{ free ? 'Miễn phí' : formatPrice(order.totalAmount) }}</p>
+          <p class="flex items-center gap-1 text-xs" :class="remaining < 120 ? 'text-danger' : 'text-muted-foreground'"><Timer class="size-3.5 shrink-0" aria-hidden="true" /><span v-if="remaining > 0">Giữ vé <strong class="tabular-nums">{{ countdown }}</strong></span><span v-else role="status">Hết giờ giữ vé</span></p>
+        </div>
+        <Button v-if="remaining === 0" variant="outline" class="min-h-11 shrink-0" @click="router.push(eventRoute)">Chọn lại vé</Button>
+        <Button v-else class="min-h-11 shrink-0 bg-brand px-6 text-brand-foreground hover:bg-brand/90" :disabled="locked || (!free && !selected)" @click="pay">{{ busy ? 'Đang xử lý...' : free ? 'Xác nhận nhận vé' : 'Thanh toán' }}</Button>
+      </div>
     </div>
     <ConfirmDialog :open="cancelOpen" title="Huỷ đơn hàng?" message="Vé sẽ được trả lại cho sự kiện. Bạn không thể thanh toán đơn này nữa." confirm-label="Huỷ đơn" cancel-label="Giữ lại" danger :loading="busy" @cancel="cancelOpen = false" @confirm="cancel" />
   </div>

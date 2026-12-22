@@ -172,6 +172,8 @@ const loaded = ref(false);
 // lúc quay lại trang 1 không phải chờ và không hiện nhầm dữ liệu của trang khác.
 const featuredSource = ref<EventItem[]>([]);
 const featuredLoaded = ref(false);
+// Mọi sự kiện đã nằm gọn trong một trang thì các hàng "Diễn ra tuần này", "Mới mở bán"... chỉ lặp lại danh sách.
+const hasMoreThanOnePage = ref(false);
 
 // Giữ controller của request đang bay để huỷ khi có request mới (search/đổi trang).
 let inFlight: AbortController | undefined;
@@ -205,6 +207,7 @@ const loadEvents = async () => {
       featuredLoaded.value = true;
     }
     if (res?.pagination) {
+      if (status.value === 'upcoming' && !hasActiveFilters.value) hasMoreThanOnePage.value = res.pagination.totalPages > 1;
       totalPages.value = res.pagination.totalPages;
       total.value = res.pagination.total;
     }
@@ -300,7 +303,9 @@ onUnmounted(() => {
   <div class="min-h-screen bg-surface px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
     <div class="mx-auto max-w-6xl min-w-0 space-y-12">
       <!-- Đầu trang kiểu bảng vé: câu lớn bản hẹp, bộ đếm in mono bên phải. -->
-      <header class="grid gap-6 pt-6 sm:pt-10 md:grid-cols-[1fr_auto] md:items-end">
+      <h1 v-if="hasActiveFilters" class="sr-only md:hidden">Tìm sự kiện</h1>
+      <!-- Đang tìm hoặc lọc trên điện thoại thì ẩn phần đầu để thấy kết quả ngay. -->
+      <header :class="{ 'max-md:hidden': hasActiveFilters }" class="grid gap-6 pt-6 sm:pt-10 md:grid-cols-[1fr_auto] md:items-end">
         <div class="min-w-0 space-y-4">
           <p class="font-mono text-xs font-semibold uppercase tracking-[0.2em] text-muted-foreground">EventHub · Hà Nội · TP.HCM · Đà Nẵng</p>
           <h1 class="text-5xl font-extrabold leading-[0.95] sm:text-7xl [font-stretch:75%]">
@@ -311,8 +316,8 @@ onUnmounted(() => {
             <Button class="shrink-0" @click="router.push({ name: 'CreateEvent' })"><Plus class="size-4" aria-hidden="true" />Tạo sự kiện</Button>
           </div>
         </div>
-        <p class="font-mono text-xs font-semibold uppercase leading-5 tracking-widest text-muted-foreground md:text-right">
-          <span class="block text-6xl font-bold leading-none tracking-tight text-foreground tabular-nums">{{ total !== null && !errorMessage ? String(total).padStart(2, '0') : '—' }}</span>
+        <p class="flex items-baseline gap-2 font-mono text-xs font-semibold uppercase leading-5 tracking-widest text-muted-foreground md:block md:text-right">
+          <span class="text-xl font-bold leading-none tracking-tight text-foreground tabular-nums md:block md:text-6xl">{{ total !== null && !errorMessage ? String(total).padStart(2, '0') : '—' }}</span>
           sự kiện {{ status === 'ended' ? 'đã kết thúc' : 'sắp diễn ra' }}
         </p>
       </header>
@@ -379,7 +384,7 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <template v-if="!hasActiveFilters && !discoveryFailed">
+      <template v-if="!hasActiveFilters && !discoveryFailed && hasMoreThanOnePage">
         <EventRow title="Diễn ra tuần này" :events="highlights.thisWeek" :loading="discoveryLoading" show-all @view-all="selectDiscovery()" />
         <EventRow title="Sắp hết vé" :events="highlights.almostSoldOut" :loading="discoveryLoading" />
         <EventRow title="Mới mở bán" :events="highlights.newlyOnSale" :loading="discoveryLoading" />

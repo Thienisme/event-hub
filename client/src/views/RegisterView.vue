@@ -3,12 +3,18 @@ import PasswordInput from '@/components/PasswordInput.vue';
 import AuthLayout from '@/components/AuthLayout.vue';
 import { ref } from 'vue';
 import { Check } from '@lucide/vue';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import apiClient from '../api/axios';
 import AppAlert from '../components/AppAlert.vue';
+import { useAuthStore } from '../stores/auth';
+import { useToastStore } from '../stores/toast';
+import { safeRedirect } from '@/utils/redirect';
 import { Button } from '@/components/ui/button';
 
+const route = useRoute();
 const router = useRouter();
+const authStore = useAuthStore();
+const toast = useToastStore();
 
 const fullName = ref('');
 const email = ref('');
@@ -33,8 +39,16 @@ const handleRegister = async () => {
       password: password.value,
     });
 
-    // Đăng ký thành công -> Chuyển qua trang Login
-    router.push({ path: '/login', query: { registered: 'true' } });
+    // Đăng nhập luôn rồi về đúng trang đang dở (vd sự kiện đang chọn vé).
+    try {
+      await authStore.login({ email: email.value, password: password.value });
+    } catch {
+      // Tài khoản đã tạo xong, chỉ đăng nhập tự động lỗi: để người dùng tự đăng nhập.
+      await router.push({ name: 'Login', query: { ...route.query, registered: 'true' } });
+      return;
+    }
+    toast.success('Đăng ký thành công!');
+    await router.push(safeRedirect(route.query.redirect));
   } catch (error: any) {
     errorMessage.value = error.response?.data?.message || 'Đăng ký thất bại, vui lòng thử lại!';
   } finally {
@@ -64,6 +78,6 @@ import { Label } from '@/components/ui/label';
         <p id="password-hint" class="flex items-center gap-1.5 text-xs" :class="password.length >= 8 ? 'text-success' : 'text-muted-foreground'"><Check class="size-3.5" aria-hidden="true" />Mật khẩu có ít nhất 8 ký tự.</p>
         <Button type="submit" class="w-full h-11" :disabled="isLoading">{{ isLoading ? 'Đang tạo tài khoản...' : 'Đăng ký' }}</Button>
       </form>
-      <p class="mt-6 text-center text-sm text-muted-foreground">Đã có tài khoản? <router-link to="/login" class="font-medium text-foreground underline-offset-4 hover:underline">Đăng nhập</router-link></p>
+      <p class="mt-6 text-center text-sm text-muted-foreground">Đã có tài khoản? <router-link :to="{ name: 'Login', query: route.query.redirect ? { redirect: route.query.redirect } : {} }" class="font-medium text-foreground underline-offset-4 hover:underline">Đăng nhập</router-link></p>
   </AuthLayout>
 </template>

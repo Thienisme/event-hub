@@ -12,12 +12,10 @@ test('đặt một vé, thanh toán MOCK và xem mã QR', async ({ page, request
   await page.getByRole('radio', { name: /Thanh toán thử/ }).check();
   await page.getByRole('button', { name: /^Thanh toán / }).click();
   await expect(page.getByText('Thanh toán thành công', { exact: true })).toBeVisible();
-  await expect(page).toHaveURL(/\/my-orders$/);
-  await page.getByRole('link', { name: 'Vé của tôi', exact: true }).filter({ visible: true }).click();
+  // Mở thẳng đơn vừa mua: đơn nằm trong màn hình, mã QR đã bung sẵn.
+  await expect(page).toHaveURL(new RegExp(`/my-orders\\?order=${orderId}$`));
   const order = page.locator(`article[id="order-${orderId}"]`);
-  await expect(order.getByText('Đã xác nhận', { exact: true })).toBeVisible();
-  const toggle = order.getByRole('button', { name: 'Xem 1 vé', exact: true });
-  if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click();
+  await expect(order.getByText('Đã xác nhận', { exact: true })).toBeInViewport();
   await expect(order.getByRole('img', { name: 'Mã QR của vé', exact: true })).toBeVisible();
 });
 

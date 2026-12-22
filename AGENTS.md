@@ -100,6 +100,7 @@ Luồng request: `routes/` gắn middleware theo thứ tự `authenticate` → `
 - Sự kiện thuộc `organizationId`. `organizerId` lưu người tạo. Quyền quản lý sự kiện đọc trực tiếp từ thành viên nhóm qua `loadEventWithPermission`, ADMIN có mọi quyền và `event_staff` chỉ có quyền soát vé theo sự kiện.
 - Khoá dòng nhóm bằng `FOR UPDATE` trước khi đếm thành viên. Khi hạ quyền hoặc gỡ OWNER, khoá các dòng OWNER, đếm trong JS và dùng `runWithDeadlockRetry` để giữ ít nhất một OWNER.
 - Xem ma trận quyền, API và backfill tại `docs/ORGANIZATIONS.md`. Test `npm run test:organizations` dùng database tạm.
+- `GET /api/organizer/events` xếp sự kiện còn hiệu lực trước (gần nhất lên đầu), rồi tới đã kết thúc hoặc đã huỷ (mới nhất lên đầu), đúng cả khi lật trang.
 
 ### Đặt vé và tồn kho
 
@@ -267,6 +268,8 @@ Giới hạn trong `LIMITS` (`utils/validation.ts`) phải khớp với độ d�
 - `api/session.ts` là kênh callback giữa axios và `main.ts`, tránh vòng import với router.
 - `token` lưu ở `localStorage`, `user` chỉ nằm trong RAM. Router guard của route cần role phải chờ `authStore.ensureProfile()`.
 - **Gia hạn phiên trong `api/axios.ts`:** gặp 401 hoặc 403 có chữ "token", interceptor gọi `/auth/refresh` đúng một lần (single-flight: nhiều request hết hạn cùng lúc chung một lượt gọi), 409 `REFRESH_RACE` thì chờ 300 ms thử lại một lần, rồi gửi lại request gốc. Không thử với `/auth/login`, `/auth/refresh`, `/auth/logout`, `/auth/register`. `apiClient` dùng `withCredentials` để gửi cookie `eh_rt`; token mới báo cho store qua `notifyTokenRefreshed` trong `api/session.ts`. `logout()` gọi `/auth/logout` trong nền để thu hồi phiên ở server.
+- **Không để khách mất việc đang làm:** chưa đăng nhập mà bấm "Tiếp tục" thì `utils/ticketSelection.ts` giữ số vé trong `sessionStorage` (dùng một lần, 30 phút, không phải giữ chỗ); đăng ký xong tự đăng nhập rồi về `?redirect=` (kiểm qua `utils/redirect.ts`); form sự kiện hỏi "Bỏ thay đổi?" khi rời trang, thêm trường mới vào form thì thêm vào `formSnapshot`.
+- Dải nhắc đơn chưa thanh toán (`PendingOrderBanner.vue`) đọc `heldOrder` trong order store, lưu ở `localStorage`, không gọi API; chỉ nhắc đơn đã mở trên chính trình duyệt đó. Trả tiền xong về `/my-orders?order=<id>` để mở sẵn mã QR của đơn. E2E: `client/e2e/ux.spec.ts`.
 - Prisma `Decimal` được serialize thành chuỗi, phải chuyển sang số trước khi tính toán.
 - `confirmOrder`/`cancelOrder` chỉ trả `tickets` trần, nên store ghép lại `ticketType` cũ theo ticket id.
 - Trang soát vé (`/my-events/:id/check-in`) quét QR bằng `vue-qrcode-reader`. Camera chỉ chạy trên HTTPS hoặc localhost; luôn giữ ô nhập mã tay dự phòng. File WASM của bộ giải mã được tự phục vụ qua `setZXingModuleOverrides` (mặc định nó tải từ CDN), và CSP ở `app.ts` cần `'wasm-unsafe-eval'` trong `script-src`.
