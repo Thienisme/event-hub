@@ -15,7 +15,7 @@ const MAX_RESULTS = 5;
 const MAX_SCAN = 200;
 
 const EVENT_SELECT = {
-  id: true, slug: true, title: true, location: true, category: true, startTime: true, endTime: true,
+  id: true, slug: true, title: true, location: true, bannerUrl: true, category: true, startTime: true, endTime: true,
   ticketTypes: { select: { price: true, availableQuantity: true } },
 } as const;
 
