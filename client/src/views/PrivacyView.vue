@@ -6,7 +6,7 @@ const sections = [
     "id": "pham-vi",
     "title": "1. Phạm vi",
     "lead": "Dữ liệu phục vụ trải nghiệm demo/đồ án.",
-    "text": "Chính sách mô tả dữ liệu được xử lý khi dùng EventHub để quản lý tài khoản, sự kiện, đơn hàng và soát vé. Thanh toán là giả lập, chưa thu tiền thật.",
+    "text": "Chính sách mô tả dữ liệu được xử lý khi dùng EventHub để quản lý tài khoản, sự kiện, đơn hàng và soát vé. Thanh toán chạy ở chế độ thử nghiệm, không thu tiền thật.",
     "items": []
   },
   {
@@ -73,9 +73,9 @@ const sections = [
   },
   {
     "id": "tro-ly",
-    "title": "9. Trợ lý tìm sự kiện",
+    "title": "9. Trợ lý EventHub",
     "lead": "Câu hỏi bạn gõ được gửi tới Google Gemini để phân tích.",
-    "text": "Chỉ câu hỏi và tiêu chí tìm kiếm của lượt trước được gửi đi, không kèm tài khoản, email hay đơn hàng. EventHub không lưu nội dung hội thoại; chỉ bộ lọc rút ra từ câu hỏi (loại, nơi, ngày, giá, từ khoá) được giữ tối đa 24 giờ để trả lời câu trùng, không gắn với người hỏi. Với gói miễn phí, Google có thể dùng nội dung này để cải thiện sản phẩm và có thể có người đọc, nên đừng nhập thông tin cá nhân.",
+    "text": "Chỉ câu hỏi và tiêu chí tìm kiếm của lượt trước được gửi đi, không kèm tài khoản, email hay đơn hàng. EventHub không lưu nội dung hội thoại; chỉ kết quả phân tích câu hỏi (loại, nơi, ngày, giá, từ khoá hoặc mục hỏi đáp liên quan) được giữ tối đa 24 giờ để trả lời câu trùng, không gắn với người hỏi. Với gói miễn phí, Google có thể dùng nội dung này để cải thiện sản phẩm và có thể có người đọc, nên đừng nhập thông tin cá nhân.",
     "items": []
   }
 ]

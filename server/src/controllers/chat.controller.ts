@@ -6,7 +6,8 @@ import { AppError, handleControllerError } from '../utils/errors';
 import { parseEventFilters } from '../utils/eventFilters';
 import { answerKey, recallAnswer, rememberAnswer } from '../utils/assistantCache';
 import {
-  describeCriteria, keywordCriteria, locationNames, relaxCriteria, understandQuestion, vietnamToday, type SearchCriteria,
+  describeCriteria, faqAnswers, locationNames, relaxCriteria, understandByKeywords, understandQuestion,
+  type SearchCriteria, type Understanding,
 } from '../utils/eventAssistant';
 
 const MAX_RESULTS = 5;
@@ -82,15 +83,15 @@ const AI_BUSY = 'Trợ lý AI đang bận hoặc đã hết lượt hôm nay';
 
 /** Hiểu câu hỏi bằng kết quả đã nhớ, rồi AI, cuối cùng là từ khoá khi không dùng được AI. */
 async function readQuestion(message: string, previous: SearchCriteria | null, locals: Response['locals']) {
-  if (locals.recalled) return { criteria: locals.recalled.criteria as SearchCriteria | null, notice: '' };
+  if (locals.recalled) return { understood: locals.recalled as Understanding, notice: '' };
   let failure = new AppError(
     `${AI_BUSY}, giờ chỉ hiểu câu đơn giản như “lễ hội ở Huế dưới 200k”.`, 503, { code: 'ASSISTANT_UNAVAILABLE' });
   let notice = `${AI_BUSY}, nên mình chỉ tìm theo từ khoá. `;
   if (!locals.aiExhausted) {
     try {
-      const criteria = await understandQuestion(message, previous);
-      if (locals.answerKey) await rememberAnswer(locals.answerKey, criteria);
-      return { criteria, notice: '' };
+      const understood = await understandQuestion(message, previous);
+      if (locals.answerKey) await rememberAnswer(locals.answerKey, understood);
+      return { understood, notice: '' };
     } catch (error) {
       if (!(error instanceof AppError)) throw error;
       // Bị bộ lọc của Google chặn là do câu hỏi, không phải hết lượt.
@@ -100,21 +101,31 @@ async function readQuestion(message: string, previous: SearchCriteria | null, lo
       }
     }
   }
-  const criteria = keywordCriteria(message, vietnamToday());
-  if (!criteria) throw failure;
-  return { criteria, notice };
+  const understood = understandByKeywords(message);
+  if (understood.kind === 'other') throw failure;
+  return { understood, notice };
 }
 
 export const askAssistant = async (req: Request, res: Response) => {
   try {
     const { message, previous } = req.body as { message: string; previous: SearchCriteria | null };
-    const { criteria, notice } = await readQuestion(message, previous, res.locals);
-    if (!criteria) {
+    const { understood, notice } = await readQuestion(message, previous, res.locals);
+    const noEvents = { criteria: null, summary: '', events: [], total: 0 };
+    if (understood.kind === 'help') {
+      const answers = faqAnswers(understood.faq);
       return res.json({
-        reply: 'Mình chỉ giúp tìm sự kiện. Bạn thử hỏi theo loại, nơi, ngày hoặc giá, ví dụ “triển lãm ở Huế dưới 100k”. Câu hỏi khác bạn xem ở trang Câu hỏi thường gặp.',
-        criteria: null, summary: '', events: [], total: 0,
+        reply: answers.length ? notice.trim()
+          : 'Mình chưa có thông tin về việc này. Bạn xem thêm ở trang Câu hỏi thường gặp nhé.',
+        answers, ...noEvents,
       });
     }
+    if (understood.kind === 'other') {
+      return res.json({
+        reply: 'Mình chỉ giúp tìm sự kiện và giải đáp cách dùng EventHub. Bạn thử hỏi “triển lãm ở Huế dưới 100k” hoặc “có được hoàn tiền không”.',
+        ...noEvents,
+      });
+    }
+    const { criteria } = understood;
 
     const exact = await searchEvents(criteria);
     if (exact.total > 0) {

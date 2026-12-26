@@ -14,8 +14,11 @@ export interface ChatEvent {
   minPrice: number | null;
   soldOut: boolean;
 }
+export interface ChatFaq { id: string; question: string; answer: string }
 interface ChatAnswer {
+  /** Rỗng khi `answers` đã đủ trả lời. */
   reply: string;
+  answers?: ChatFaq[];
   /** Tiêu chí server đã hiểu; client chỉ giữ để gửi lại cho câu hỏi nối tiếp. */
   criteria: unknown;
   summary: string;
@@ -27,6 +30,7 @@ export interface ChatMessage {
   from: 'user' | 'assistant';
   text: string;
   summary?: string;
+  answers?: ChatFaq[];
   events?: ChatEvent[];
 }
 
@@ -61,7 +65,7 @@ export const useChatStore = defineStore('chat', () => {
       const { data } = await apiClient.post<ChatAnswer>('/chat', { message: text, previous: criteria });
       // Câu lạc đề không xoá ngữ cảnh đang tìm.
       if (data.criteria) criteria = data.criteria;
-      messages.value.push({ id: nextId++, from: 'assistant', text: data.reply, summary: data.summary, events: data.events });
+      messages.value.push({ id: nextId++, from: 'assistant', text: data.reply, answers: data.answers, summary: data.summary, events: data.events });
     } catch (error: any) {
       messages.value.push({
         id: nextId++, from: 'assistant',

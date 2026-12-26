@@ -8,7 +8,7 @@ import TicketDate from './TicketDate.vue';
 import { useChatStore } from '@/stores/chat';
 import { formatEventDateShort, formatPrice } from '@/utils/format';
 
-const SUGGESTIONS = ['Cuối tuần này có gì?', 'Lễ hội sắp tới', 'Sự kiện miễn phí ở Sài Gòn', 'Triển lãm dưới 100k'];
+const SUGGESTIONS = ['Cuối tuần này có gì?', 'Lễ hội sắp tới', 'Sự kiện miễn phí ở Sài Gòn', 'Có được hoàn tiền không?'];
 // Chỉ hiện ở trang tìm hiểu sự kiện, không chen vào lúc thanh toán, soát vé hay quản trị.
 const PAGES = new Set(['Home', 'EventDetail', 'Faq', 'NotFound']);
 
@@ -73,7 +73,7 @@ function restart() {
       :class="route.name === 'EventDetail' ? 'bottom-24 lg:bottom-4' : 'bottom-4'"
     >
       <button ref="trigger" type="button" aria-haspopup="dialog" @click="openPanel">
-        <MessageCircle aria-hidden="true" />Hỏi tìm sự kiện
+        <MessageCircle aria-hidden="true" />Hỏi trợ lý
       </button>
     </Button>
 
@@ -85,7 +85,7 @@ function restart() {
       @keydown.esc.stop="closePanel"
     >
       <header class="flex items-center justify-between gap-2 border-b border-border py-2 pl-4 pr-2">
-        <h2 id="chat-title" class="text-lg font-bold">Tìm sự kiện</h2>
+        <h2 id="chat-title" class="text-lg font-bold">Trợ lý EventHub</h2>
         <div class="flex items-center">
           <Button v-if="chat.messages.length" variant="ghost" size="sm" :disabled="chat.busy" @click="restart">Hỏi lại từ đầu</Button>
           <Button variant="ghost" size="icon-lg" aria-label="Đóng trợ lý" @click="closePanel"><X aria-hidden="true" /></Button>
@@ -94,7 +94,7 @@ function restart() {
 
       <div ref="log" role="log" aria-label="Hội thoại" tabindex="0" class="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 text-sm leading-6 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
         <div v-if="!chat.messages.length" class="space-y-4">
-          <p>Nói loại sự kiện, nơi, ngày hoặc mức giá bạn muốn.</p>
+          <p>Tìm sự kiện theo loại, nơi, ngày, giá, hoặc hỏi cách mua vé, thanh toán, vào cổng.</p>
           <ul class="flex flex-wrap gap-2">
             <li v-for="suggestion in SUGGESTIONS" :key="suggestion">
               <Button variant="outline" class="rounded-full px-3" @click="send(suggestion)">{{ suggestion }}</Button>
@@ -108,7 +108,12 @@ function restart() {
           </p>
           <template v-else>
             <p v-if="message.summary" class="break-words text-xs text-muted-foreground">Đang tìm: {{ message.summary }}</p>
-            <p class="break-words"><span class="sr-only">Trợ lý: </span>{{ message.text }}</p>
+            <p v-if="message.text" class="break-words"><span class="sr-only">Trợ lý: </span>{{ message.text }}</p>
+            <div v-for="answer in message.answers" :key="answer.id" class="space-y-1">
+              <p class="break-words font-bold">{{ answer.question }}</p>
+              <p class="break-words">{{ answer.answer }}</p>
+              <router-link :to="`/faq#${answer.id}`" class="inline-block py-1 text-xs underline underline-offset-2">Xem trong Câu hỏi thường gặp</router-link>
+            </div>
             <ul v-if="message.events?.length" class="space-y-2">
               <li v-for="event in message.events" :key="event.id">
                 <router-link :to="`/events/${event.slug ?? event.id}`" class="paper group flex items-stretch overflow-hidden rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
@@ -134,7 +139,7 @@ function restart() {
 
       <form ref="form" class="border-t border-border px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3" @submit.prevent="send(draft)">
         <div class="flex gap-2">
-          <Input v-model="draft" maxlength="300" autocomplete="off" aria-label="Câu hỏi tìm sự kiện" placeholder="Ví dụ: workshop ở Hà Nội" class="h-10 min-w-0 flex-1" />
+          <Input v-model="draft" maxlength="300" autocomplete="off" aria-label="Câu hỏi cho trợ lý" placeholder="Ví dụ: workshop ở Hà Nội" class="h-10 min-w-0 flex-1" />
           <Button type="submit" size="icon-lg" aria-label="Gửi câu hỏi" :disabled="chat.busy || draft.trim().length < 2"><SendHorizontal aria-hidden="true" /></Button>
         </div>
         <p class="mt-2 text-xs leading-5 text-muted-foreground">

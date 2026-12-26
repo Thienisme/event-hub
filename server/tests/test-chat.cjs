@@ -6,10 +6,13 @@ process.env.RATE_LIMIT_PREFIX = `rlchat-${process.pid}-${Date.now()}:`;
 process.env.AI_DAILY_LIMIT = '2';
 const assert = require('node:assert/strict');
 const express = require('express');
+const { readFileSync } = require('node:fs');
+const path = require('node:path');
+const { FAQ_GROUPS } = require('../src/content/faq');
 const { randomUUID } = require('node:crypto');
 const prisma = require('../src/utils/prisma').default;
 const groups = require('./organization-fixtures.cjs').organizationFixtures(prisma);
-const { criteriaSchema, keywordCriteria, thisWeekend, understandQuestion, locationNames, relaxCriteria } = require('../src/utils/eventAssistant');
+const { criteriaSchema, keywordCriteria, thisWeekend, understandQuestion, understandByKeywords, locationNames, relaxCriteria } = require('../src/utils/eventAssistant');
 
 const { answerKey } = require('../src/utils/assistantCache');
 const { redisClient, cacheClient } = require('../src/config/redis');
@@ -70,6 +73,22 @@ async function unitTests() {
     assert.equal(criteriaSchema.safeParse({ from: '2027-02-30' }).success, false);
     assert.equal(criteriaSchema.safeParse({ categories: ['HACK'] }).success, false);
   });
+  await check('hỏi đáp: hai bản giống nhau, mã không trùng, từ khoá không dấu', () => {
+    const read = side => readFileSync(path.join(__dirname, '..', '..', side, 'src/content/faq.ts'), 'utf8');
+    assert.equal(read('client'), read('server'), 'Chép server/src/content/faq.ts sang client/src/content/faq.ts');
+    const items = FAQ_GROUPS.flatMap(group => group.questions);
+    const ids = [...FAQ_GROUPS, ...items].map(item => item.id);
+    assert.equal(new Set(ids).size, ids.length);
+    for (const item of items) for (const keyword of item.keywords) assert.match(keyword, /^[a-z0-9 ]+$/, item.id);
+  });
+  await check('từ khoá phân biệt câu hỏi quy định với câu tìm sự kiện', () => {
+    const kind = text => { const found = understandByKeywords(text, '2026-12-23'); return found.faq?.[0] ?? found.kind; };
+    assert.deepEqual(
+      ['Có được hoàn tiền không?', 'quên mật khẩu', 'chuyển vé cho bạn', 'sự kiện bị huỷ thì sao', 'hết vé thì sao', 'mua vé như thế nào'].map(kind),
+      ['hoan-tien', 'quen-mat-khau', 'chuyen-ve', 'hoan-tien', 'het-ve', 'dat-ve']);
+    for (const text of ['lễ hội miễn phí ở Huế', 'cuối tuần này có gì', 'vé hoà nhạc dưới 500k', 'Sự kiện miễn phí ở Sài Gòn', 'Lễ hội sắp tới']) assert.equal(kind(text), 'search', text);
+    assert.equal(kind('viết hộ tôi bài thơ'), 'other');
+  });
   await check('nới giá, ngày rồi từ khoá; không bỏ từ khoá khi chẳng còn điều kiện nào', () => {
     const dropped = value => relaxCriteria(criteriaSchema.parse(value)).map(item => item.dropped);
     assert.deepEqual(dropped({ keywords: ['trẻ em'], from: '2027-01-02', maxPrice: 1 }), ['giá', 'ngày', 'giá và ngày', 'tên có “trẻ em”']);
@@ -98,16 +117,20 @@ async function geminiTests() {
       global.fetch = async (url, init) => { sent = { url, init, body: JSON.parse(init.body) }; return reply(result); };
       const previous = criteriaSchema.parse({ location: 'Huế' });
       const { intent, ...criteria } = result;
-      assert.deepEqual(await understandQuestion('nhạc rẻ hơn 200k', previous), criteria);
+      assert.deepEqual(await understandQuestion('nhạc rẻ hơn 200k', previous), { kind: 'search', criteria });
       assert.equal(sent.init.headers['x-goog-api-key'], 'khoa-gia');
       assert.ok(!sent.url.includes('khoa-gia'));
       assert.equal(sent.body.store, false);
       assert.match(sent.body.input, /nhạc rẻ hơn 200k/);
       assert.match(sent.body.input, /"location":"Huế"/);
     });
-    await check('câu lạc đề trả null', async () => {
+    await check('câu hỏi quy định chỉ nhận mã có trong tài liệu', async () => {
+      global.fetch = async () => reply({ ...result, intent: 'help', faq: ['hoan-tien', 'bia-ra', 'hoan-tien'] });
+      assert.deepEqual(await understandQuestion('hoàn tiền sao', null), { kind: 'help', faq: ['hoan-tien'] });
+    });
+    await check('câu lạc đề trả other', async () => {
       global.fetch = async () => reply({ ...result, intent: 'other' });
-      assert.equal(await understandQuestion('thời tiết hôm nay', null), null);
+      assert.deepEqual(await understandQuestion('thời tiết hôm nay', null), { kind: 'other' });
     });
     await check('Google chặn nội dung thì mời hỏi cách khác, không báo hết lượt', async () => {
       global.fetch = async () => new Response(JSON.stringify({ error: { code: 'prohibited_content', message: 'x' } }), { status: 400 });
@@ -239,6 +262,13 @@ async function apiTests() {
     const { body } = await ask({ message: 'kịch ở Cần Thơ dưới 50k' });
     assert.match(body.reply, /Bỏ điều kiện giá/);
     assert.equal(body.total, 2);
+  });
+  await check('hỏi quy định trả nguyên văn tài liệu', async () => {
+    const { status: code, body } = await ask({ message: 'Có được hoàn tiền không?' });
+    const item = FAQ_GROUPS.flatMap(group => group.questions).find(({ id }) => id === 'hoan-tien');
+    assert.equal(code, 200);
+    assert.deepEqual(body.answers, [{ id: item.id, question: item.question, answer: item.answer }]);
+    assert.deepEqual([body.reply, body.criteria, body.events], ['', null, []]);
   });
   await check('câu lạc đề không trả sự kiện; previous sai không làm lỗi', async () => {
     const { status: code, body } = await ask({ message: 'viết hộ tôi bài thơ', previous: { from: 'x' } });

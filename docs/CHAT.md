@@ -1,11 +1,11 @@
-# Trợ lý tìm sự kiện
+# Trợ lý EventHub
 
-Khách hỏi bằng câu thường ("cuối tuần này ở Đà Nẵng có gì dưới 500k?"), trợ lý trả về danh sách sự kiện bấm được.
+Khách hỏi bằng câu thường ("cuối tuần này ở Đà Nẵng có gì dưới 500k?"), trợ lý trả về danh sách sự kiện bấm được. Hỏi quy định hoặc cách dùng ("có được hoàn tiền không?") thì trả lời từ tài liệu hỏi đáp.
 
 ## Luồng
 
 1. `POST /api/chat` `{ message, previous }`, không cần đăng nhập. `previous` là tiêu chí lượt trước do client giữ, để hiểu câu nối tiếp như "rẻ hơn".
-2. AI đổi câu hỏi thành tiêu chí JSON (`criteriaSchema`), mỗi câu hỏi **một lượt gọi**.
+2. AI phân loại câu hỏi (`search`, `help`, `other`), mỗi câu hỏi **một lượt gọi**. `search` kèm tiêu chí JSON (`criteriaSchema`); `help` kèm tối đa 2 mã mục trong `content/faq.ts`, server trả **nguyên văn** mục đó, không để AI viết lại.
 3. Server kiểm lại tiêu chí bằng zod, tự truy vấn database và tự viết câu trả lời.
 4. Câu trùng trong ngày dùng lại tiêu chí đã nhớ trong Redis (`assistantCache.ts`, tối đa 24 giờ), không gọi AI và không tính lượt. Khoá là mã băm của câu hỏi, chỉ lưu tiêu chí; giá và số vé vẫn đọc database.
 5. AI bận, hết lượt hoặc từ chối câu hỏi thì tìm theo từ khoá (`keywordCriteria`) và nói rõ với khách. Từ khoá cũng không hiểu thì trả 503 (422 nếu bị Google chặn).
@@ -16,6 +16,8 @@ Khách hỏi bằng câu thường ("cuối tuần này ở Đà Nẵng có gì 
 ## Không được phá
 
 - **AI không viết tên, giá, số vé.** Mọi con số hiện cho khách phải đọc từ database.
+- **AI không viết quy định.** Câu trả lời lấy nguyên văn từ `faq.ts`; không có mục phù hợp thì nói chưa có thông tin.
+- `server/src/content/faq.ts` và `client/src/content/faq.ts` phải giống hệt nhau (test so từng ký tự). Đổi tính năng liên quan tới khách thì sửa cả hai.
 - Không gửi thông tin tài khoản, email hay đơn hàng sang AI. Gói miễn phí của Google được dùng nội dung để cải thiện sản phẩm và có thể có người đọc. Muốn làm tra cứu đơn hàng thì phải chuyển sang gói trả phí trước.
 - Giữ `store: false`: mặc định Google lưu lại câu hỏi. Không ghi câu hỏi vào log.
 - Truy vấn phải giữ `cancelledAt: null`, `isSandbox: false` như `getEvents`.
