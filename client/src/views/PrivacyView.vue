@@ -70,6 +70,13 @@ const sections = [
       "Nhật ký quản trị được thiết kế để còn tồn tại khi tài khoản người thực hiện bị xoá.",
       "Tham khảo ngày cập nhật đầu trang để nhận biết phiên bản chính sách."
     ]
+  },
+  {
+    "id": "tro-ly",
+    "title": "9. Trợ lý tìm sự kiện",
+    "lead": "Câu hỏi bạn gõ được gửi tới Google Gemini để phân tích.",
+    "text": "Chỉ câu hỏi và tiêu chí tìm kiếm của lượt trước được gửi đi, không kèm tài khoản, email hay đơn hàng. EventHub không lưu nội dung hội thoại; chỉ bộ lọc rút ra từ câu hỏi (loại, nơi, ngày, giá, từ khoá) được giữ tối đa 24 giờ để trả lời câu trùng, không gắn với người hỏi. Với gói miễn phí, Google có thể dùng nội dung này để cải thiện sản phẩm và có thể có người đọc, nên đừng nhập thông tin cá nhân.",
+    "items": []
   }
 ]
 </script>
@@ -79,7 +86,7 @@ const sections = [
     <header class="space-y-3">
       <p class="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Dữ liệu và quyền riêng tư</p>
       <h1 class="text-3xl sm:text-4xl font-extrabold tracking-tight">Chính sách bảo mật</h1>
-      <p class="text-sm text-muted-foreground">Cập nhật lần cuối: 12/11/2026</p>
+      <p class="text-sm text-muted-foreground">Cập nhật lần cuối: 26/12/2026</p>
       <p class="text-sm sm:text-base leading-7 text-muted-foreground">Thông tin dành cho người sử dụng EventHub.</p>
     </header>
 

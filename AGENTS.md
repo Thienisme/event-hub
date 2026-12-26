@@ -28,6 +28,7 @@ Hệ thống bán vé sự kiện: `client/` (Vue 3, Pinia, Tailwind, shadcn-vue
 | Huỷ sự kiện, ghi nhận hoàn tiền | `server/src/controllers/eventCancellation.controller.ts`, `server/src/utils/cancelEventEmail.ts`, `server/tests/test-cancel-event.cjs` |
 | Nhóm ban tổ chức | `docs/ORGANIZATIONS.md`, `server/src/utils/orgPermissions.ts`, `server/src/controllers/organization.controller.ts`, `server/tests/test-organizations.cjs` |
 | Sự kiện, loại vé | `server/src/controllers/event.controller.ts` |
+| Trợ lý tìm sự kiện (AI) | `docs/CHAT.md`, `server/src/config/ai.ts`, `server/src/utils/eventAssistant.ts`, `server/src/utils/assistantCache.ts`, `server/src/controllers/chat.controller.ts`, `server/tests/test-chat.cjs`, `client/src/components/ChatAssistant.vue` |
 | Danh mục, bộ lọc danh sách sự kiện | `server/src/utils/eventFilters.ts`, `client/src/utils/categories.ts`, `client/src/views/HomeView.vue` |
 | Đăng nhập nhanh demo | `docs/DEMO-LOGIN.md`, `server/src/config/demo.ts`, `server/src/middlewares/demoGuard.ts`, `server/prisma/demo-accounts.ts` |
 | Đăng nhập, phân quyền | `server/src/middlewares/auth.middleware.ts`, `server/src/utils/userState.ts` |

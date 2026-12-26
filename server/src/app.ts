@@ -27,6 +27,7 @@ import promoRoutes from './routes/promo.routes';
 import adminRoutes from './routes/admin.routes';
 import organizationRoutes from './routes/organization.routes';
 import organizerRoutes from './routes/organizer.routes';
+import chatRoutes from './routes/chat.routes';
 import uploadRoutes from './routes/upload.routes';
 import { UPLOAD_DIR, STORAGE_DRIVER, ensureUploadDir, readResizedImage, readStoredImage } from './utils/storage';
 import { startEventReminderJob } from './jobs/eventReminder.job';
@@ -176,6 +177,7 @@ app.use('/api/admin', adminRoutes);
 app.use('/api/organizations', organizationRoutes);
 app.use('/api/organizer', organizerRoutes);
 app.use('/api/uploads', uploadRoutes);
+app.use('/api/chat', chatRoutes);
 
 // Health Check
 // Lớn hơn số kết nối trong pool Prisma (mặc định số CPU x 2 + 1; container có

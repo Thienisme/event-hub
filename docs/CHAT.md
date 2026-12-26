@@ -1,0 +1,41 @@
+# Trợ lý tìm sự kiện
+
+Khách hỏi bằng câu thường ("cuối tuần này ở Đà Nẵng có gì dưới 500k?"), trợ lý trả về danh sách sự kiện bấm được.
+
+## Luồng
+
+1. `POST /api/chat` `{ message, previous }`, không cần đăng nhập. `previous` là tiêu chí lượt trước do client giữ, để hiểu câu nối tiếp như "rẻ hơn".
+2. AI đổi câu hỏi thành tiêu chí JSON (`criteriaSchema`), mỗi câu hỏi **một lượt gọi**.
+3. Server kiểm lại tiêu chí bằng zod, tự truy vấn database và tự viết câu trả lời.
+4. Câu trùng trong ngày dùng lại tiêu chí đã nhớ trong Redis (`assistantCache.ts`, tối đa 24 giờ), không gọi AI và không tính lượt. Khoá là mã băm của câu hỏi, chỉ lưu tiêu chí; giá và số vé vẫn đọc database.
+5. AI bận, hết lượt hoặc từ chối câu hỏi thì tìm theo từ khoá (`keywordCriteria`) và nói rõ với khách. Từ khoá cũng không hiểu thì trả 503 (422 nếu bị Google chặn).
+6. Không có kết quả thì nới giá, rồi ngày, rồi từ khoá (`relaxCriteria`), và nói rõ đã bỏ điều kiện nào.
+
+`GET /api/chat/status` trả `{ enabled, mock }`; `enabled: false` thì giao diện ẩn nút.
+
+## Không được phá
+
+- **AI không viết tên, giá, số vé.** Mọi con số hiện cho khách phải đọc từ database.
+- Không gửi thông tin tài khoản, email hay đơn hàng sang AI. Gói miễn phí của Google được dùng nội dung để cải thiện sản phẩm và có thể có người đọc. Muốn làm tra cứu đơn hàng thì phải chuyển sang gói trả phí trước.
+- Giữ `store: false`: mặc định Google lưu lại câu hỏi. Không ghi câu hỏi vào log.
+- Truy vấn phải giữ `cancelledAt: null`, `isSandbox: false` như `getEvents`.
+- Kết quả AI và `previous` đều là dữ liệu không tin được, luôn qua `criteriaSchema`.
+
+## Cấu hình
+
+| Biến | Ý nghĩa |
+|---|---|
+| `GEMINI_API_KEY` | Khoá tạo ở Google AI Studio. Có khoá thì tự dùng Gemini |
+| `GEMINI_MODEL` | Mặc định `gemini-3.5-flash-lite` |
+| `AI_PROVIDER` | Ép `gemini`, `mock` hoặc `off`. Để trống và không có khoá: dev chạy `mock`, production `off` |
+| `AI_DAILY_LIMIT` | Trần lượt gọi mỗi 24 giờ của cả web, mặc định 400. Xem hạn mức thật trong AI Studio rồi chỉnh |
+
+Hạn mức: 10 câu/phút theo IP; khi dùng Gemini thêm 60 câu/ngày theo IP và trần chung. Hết hạn mức ngày thì không chặn mà chuyển sang tìm theo từ khoá; chỉ hạn mức mỗi phút trả 429. Phần bán vé không bị ảnh hưởng.
+
+Bộ lọc nội dung của Google không tắt được và đôi khi chặn nhầm câu vô hại, nhất là câu nhắc tới trẻ em (đã gặp với "chỗ nào dẫn con nít đi chơi cuối tuần sau", lúc chặn lúc không). Khi đó tìm theo từ khoá; câu không có từ khoá nào thì trả 422 `ASSISTANT_REJECTED` và mời khách hỏi cách khác.
+
+Điều khoản gói miễn phí của Google: không phục vụ người dùng ở EEA, Anh, Thuỵ Sĩ; ứng dụng không hướng tới người dưới 18 tuổi.
+
+## Test
+
+`node tests/test-chat.cjs`: cần server chạy `AI_PROVIDER=mock` (mặc định ở dev khi không có khoá) và database tạm. Phần Gemini dùng `fetch` giả, không gọi mạng. `mock` chỉ đoán theo từ khoá và không hiểu câu nối tiếp.

@@ -1,0 +1,278 @@
+/** Cần server chạy AI_PROVIDER=mock, MySQL tạm và Redis. Phần Gemini dùng fetch giả, không gọi mạng. */
+require('dotenv').config({ path: require('node:path').join(__dirname, '..', '.env') });
+require('ts-node/register/transpile-only');
+// Phần hạn mức chạy route ngay trong tiến trình test, nên đặt trần nhỏ và bộ đếm riêng trước khi nạp code.
+process.env.RATE_LIMIT_PREFIX = `rlchat-${process.pid}-${Date.now()}:`;
+process.env.AI_DAILY_LIMIT = '2';
+const assert = require('node:assert/strict');
+const express = require('express');
+const { randomUUID } = require('node:crypto');
+const prisma = require('../src/utils/prisma').default;
+const groups = require('./organization-fixtures.cjs').organizationFixtures(prisma);
+const { criteriaSchema, keywordCriteria, thisWeekend, understandQuestion, locationNames, relaxCriteria } = require('../src/utils/eventAssistant');
+
+const { answerKey } = require('../src/utils/assistantCache');
+const { redisClient, cacheClient } = require('../src/config/redis');
+const chatRoutes = require('../src/routes/chat.routes').default;
+
+const API = process.env.BASE_URL || 'http://localhost:5000/api';
+const stamp = `${Date.now()}-${process.pid}`;
+let user;
+let passed = 0;
+const check = (name, run) => Promise.resolve(run()).then(() => { passed++; console.log(`  ✅ ${name}`); });
+async function ask(body) {
+  const res = await fetch(`${API}/chat`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  return { status: res.status, body: await res.json() };
+}
+
+async function unitTests() {
+  await check('cuối tuần tính đúng cho ngày thường, thứ bảy và chủ nhật', () => {
+    assert.deepEqual(thisWeekend('2026-12-23'), { from: '2026-12-26', to: '2026-12-27' });
+    assert.deepEqual(thisWeekend('2026-12-26'), { from: '2026-12-26', to: '2026-12-27' });
+    assert.deepEqual(thisWeekend('2026-12-27'), { from: '2026-12-27', to: '2026-12-27' });
+  });
+  await check('bản từ khoá đọc được loại, nơi, ngày, giá', () => {
+    const found = keywordCriteria('Cuối tuần này ở Đà Nẵng có lễ hội nào dưới 500k?', '2026-12-23');
+    assert.deepEqual(found, {
+      categories: ['FESTIVAL'], keywords: [], location: 'Đà Nẵng', from: '2026-12-26', to: '2026-12-27',
+      minPrice: null, maxPrice: 500000, sort: 'soonest',
+    });
+    assert.equal(keywordCriteria('triển lãm dưới 1,5 triệu', '2026-12-23').maxPrice, 1500000);
+    assert.equal(keywordCriteria('triển lãm dưới 500.000đ', '2026-12-23').maxPrice, 500000);
+    assert.equal(keywordCriteria('viết hộ tôi bài thơ', '2026-12-23'), null);
+  });
+  await check('bản từ khoá phân biệt tuần này, tuần sau, tháng này, tháng sau', () => {
+    const range = (text, today) => { const { from, to } = keywordCriteria(text, today); return [from, to]; };
+    assert.deepEqual(range('cuối tuần sau có gì', '2026-12-26'), ['2027-01-02', '2027-01-03']);
+    assert.deepEqual(range('cuối tuần sau có gì', '2026-12-27'), ['2027-01-02', '2027-01-03']);
+    assert.deepEqual(range('tuần này có gì', '2026-12-23'), ['2026-12-23', '2026-12-27']);
+    assert.deepEqual(range('tuần sau có gì', '2026-12-23'), ['2026-12-28', '2027-01-03']);
+    assert.deepEqual(range('tháng này có gì', '2026-12-23'), ['2026-12-23', '2026-12-31']);
+    assert.deepEqual(range('tháng sau có gì', '2026-12-23'), ['2027-01-01', '2027-01-31']);
+    assert.deepEqual(range('tháng sau có gì', '2027-01-31'), ['2027-02-01', '2027-02-28']);
+  });
+  await check('khoá nhớ câu trùng: bỏ qua hoa thường và dấu hỏi, phân biệt ngày và ngữ cảnh, không lộ câu hỏi', () => {
+    const key = answerKey('Cuối tuần này có gì?', null, '2026-12-26');
+    assert.equal(key, answerKey('  cuối  tuần này CÓ GÌ ', null, '2026-12-26'));
+    assert.notEqual(key, answerKey('Cuối tuần này có gì?', null, '2026-12-27'));
+    assert.notEqual(key, answerKey('Cuối tuần này có gì?', criteriaSchema.parse({ location: 'Huế' }), '2026-12-26'));
+    assert.match(key, /^chat:answer:[0-9a-f]{64}$/);
+  });
+  await check('TP.HCM khớp mọi cách viết, nơi khác giữ nguyên', () => {
+    for (const name of ['TP.HCM', 'Sài Gòn', 'Thành phố Hồ Chí Minh', 'hcm']) assert.ok(locationNames(name).length > 1, name);
+    assert.deepEqual(locationNames('Huế'), ['Huế']);
+  });
+  await check('tiêu chí đảo khoảng ngược, từ chối ngày và danh mục sai', () => {
+    const value = criteriaSchema.parse({ from: '2027-01-05', to: '2027-01-01', minPrice: 9, maxPrice: 1 });
+    assert.deepEqual([value.from, value.to, value.minPrice, value.maxPrice], ['2027-01-01', '2027-01-05', 1, 9]);
+    assert.equal(criteriaSchema.safeParse({ from: '2027-02-30' }).success, false);
+    assert.equal(criteriaSchema.safeParse({ categories: ['HACK'] }).success, false);
+  });
+  await check('nới giá, ngày rồi từ khoá; không bỏ từ khoá khi chẳng còn điều kiện nào', () => {
+    const dropped = value => relaxCriteria(criteriaSchema.parse(value)).map(item => item.dropped);
+    assert.deepEqual(dropped({ keywords: ['trẻ em'], from: '2027-01-02', maxPrice: 1 }), ['giá', 'ngày', 'giá và ngày', 'tên có “trẻ em”']);
+    assert.deepEqual(dropped({ keywords: ['trẻ em'] }), []);
+    assert.deepEqual(dropped({ keywords: ['nhạc'], categories: ['MUSIC'], location: 'Huế' }), []);
+    assert.deepEqual(relaxCriteria(criteriaSchema.parse({ keywords: ['trẻ em'], location: 'Huế' }))[0].criteria,
+      criteriaSchema.parse({ location: 'Huế' }));
+  });
+}
+
+async function geminiTests() {
+  const saved = { fetch: global.fetch, error: console.error, provider: process.env.AI_PROVIDER, key: process.env.GEMINI_API_KEY };
+  delete process.env.AI_PROVIDER;
+  process.env.GEMINI_API_KEY = 'khoa-gia';
+  const logs = [];
+  console.error = (...args) => logs.push(args.join(' '));
+  const result = { intent: 'search', categories: ['MUSIC'], keywords: ['nhạc'], location: 'Huế', from: null, to: null, minPrice: null, maxPrice: 200000, sort: 'soonest' };
+  const reply = value => new Response(JSON.stringify({ status: 'completed', steps: [
+    { type: 'thought' },
+    { type: 'model_output', content: [{ type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value) }] },
+  ] }));
+  const unavailable = error => error.statusCode === 503 && error.details.code === 'ASSISTANT_UNAVAILABLE';
+  try {
+    await check('gọi Gemini đúng định dạng và tắt lưu trữ', async () => {
+      let sent;
+      global.fetch = async (url, init) => { sent = { url, init, body: JSON.parse(init.body) }; return reply(result); };
+      const previous = criteriaSchema.parse({ location: 'Huế' });
+      const { intent, ...criteria } = result;
+      assert.deepEqual(await understandQuestion('nhạc rẻ hơn 200k', previous), criteria);
+      assert.equal(sent.init.headers['x-goog-api-key'], 'khoa-gia');
+      assert.ok(!sent.url.includes('khoa-gia'));
+      assert.equal(sent.body.store, false);
+      assert.match(sent.body.input, /nhạc rẻ hơn 200k/);
+      assert.match(sent.body.input, /"location":"Huế"/);
+    });
+    await check('câu lạc đề trả null', async () => {
+      global.fetch = async () => reply({ ...result, intent: 'other' });
+      assert.equal(await understandQuestion('thời tiết hôm nay', null), null);
+    });
+    await check('Google chặn nội dung thì mời hỏi cách khác, không báo hết lượt', async () => {
+      global.fetch = async () => new Response(JSON.stringify({ error: { code: 'prohibited_content', message: 'x' } }), { status: 400 });
+      await assert.rejects(understandQuestion('câu hỏi bí mật', null),
+        error => error.statusCode === 422 && error.details.code === 'ASSISTANT_REJECTED');
+      assert.equal(logs.length, 0);
+    });
+    await check('Gemini hết lượt, trả sai hoặc mất mạng đều thành 503, không lộ câu hỏi', async () => {
+      const failures = [
+        async () => new Response('{}', { status: 429 }),
+        async () => new Response('không phải json', { status: 500 }),
+        async () => reply('không phải json'),
+        async () => reply({ ...result, categories: ['HACK'] }),
+        async () => new Response('{}'),
+        async () => { throw new TypeError('fetch failed'); },
+      ];
+      for (const failure of failures) {
+        global.fetch = failure;
+        await assert.rejects(understandQuestion('câu hỏi bí mật', null), unavailable);
+      }
+      assert.equal(logs.length, failures.length);
+      assert.ok(logs.every(line => !line.includes('bí mật') && !line.includes('khoa-gia')));
+    });
+  } finally {
+    global.fetch = saved.fetch;
+    console.error = saved.error;
+    for (const [name, value] of [['AI_PROVIDER', saved.provider], ['GEMINI_API_KEY', saved.key]]) {
+      if (value === undefined) delete process.env[name]; else process.env[name] = value;
+    }
+  }
+}
+
+/** Chạy route thật với Gemini giả: trần 2 lượt AI mỗi ngày cho cả web. */
+async function quotaTests() {
+  const saved = { fetch: global.fetch, error: console.error, provider: process.env.AI_PROVIDER, key: process.env.GEMINI_API_KEY };
+  if (cacheClient.status !== 'ready') await new Promise(resolve => cacheClient.once('ready', resolve));
+  delete process.env.AI_PROVIDER;
+  process.env.GEMINI_API_KEY = 'khoa-gia';
+  const app = express();
+  app.use(express.json());
+  app.use('/chat', chatRoutes);
+  const server = await new Promise(resolve => { const s = app.listen(0, '127.0.0.1', () => resolve(s)); });
+  let calls = 0;
+  let gemini;
+  global.fetch = (url, init) => {
+    if (!String(url).includes('googleapis.com')) return saved.fetch(url, init);
+    calls++;
+    return gemini();
+  };
+  const found = { intent: 'search', categories: ['THEATER'], keywords: [], location: 'Cần Thơ', from: null, to: null, minPrice: null, maxPrice: null, sort: 'soonest' };
+  const send = async message => {
+    const res = await saved.fetch(`http://127.0.0.1:${server.address().port}/chat`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message, previous: null }),
+    });
+    return { status: res.status, body: await res.json() };
+  };
+  try {
+    await check('câu trùng dùng lại kết quả, không gọi AI và không tốn lượt', async () => {
+      gemini = async () => new Response(JSON.stringify({ steps: [{ type: 'model_output', content: [{ type: 'text', text: JSON.stringify(found) }] }] }));
+      const first = await send(`Kịch miền Tây ${stamp}?`);
+      assert.equal(first.status, 200);
+      for (let i = 0; i < 3; i++) assert.deepEqual(await send(`kịch  miền tây ${stamp}`), first);
+      assert.equal(calls, 1);
+      const ttl = await cacheClient.ttl(answerKey(`kịch miền tây ${stamp}`, null));
+      assert.ok(ttl > 0 && ttl <= 86400);
+    });
+    await check('Google chặn câu hỏi thì tìm theo từ khoá và không nhớ', async () => {
+      gemini = async () => new Response(JSON.stringify({ error: { code: 'prohibited_content' } }), { status: 400 });
+      const { status, body } = await send(`kịch ở Cần Thơ ${stamp}`);
+      assert.equal(status, 200);
+      assert.match(body.reply, /^Trợ lý AI không xử lý được câu này/);
+      assert.equal(body.summary, 'Sân khấu · Cần Thơ');
+      assert.equal(calls, 2);
+      assert.equal(await cacheClient.exists(answerKey(`kịch ở Cần Thơ ${stamp}`, null)), 0);
+    });
+    await check('hết lượt cả web thì tìm theo từ khoá, câu đã nhớ vẫn trả đủ', async () => {
+      const { status, body } = await send('kịch ở Cần Thơ dưới 200k');
+      assert.equal(status, 200);
+      assert.match(body.reply, /^Trợ lý AI đang bận hoặc đã hết lượt hôm nay/);
+      assert.equal(body.criteria.maxPrice, 200000);
+      const unknown = await send('rẻ hơn thì sao');
+      assert.deepEqual([unknown.status, unknown.body.code], [503, 'ASSISTANT_UNAVAILABLE']);
+      assert.ok(!(await send(`Kịch miền Tây ${stamp}`)).body.reply.includes('Trợ lý AI'));
+      assert.equal(calls, 2);
+    });
+  } finally {
+    global.fetch = saved.fetch;
+    for (const [name, value] of [['AI_PROVIDER', saved.provider], ['GEMINI_API_KEY', saved.key]]) {
+      if (value === undefined) delete process.env[name]; else process.env[name] = value;
+    }
+    await cacheClient.del(answerKey(`Kịch miền Tây ${stamp}`, null));
+    await new Promise(resolve => server.close(resolve));
+  }
+}
+
+async function apiTests() {
+  const status = await fetch(`${API}/chat/status`).then(res => res.json());
+  assert.deepEqual(status, { enabled: true, mock: true }, 'Server phải chạy AI_PROVIDER=mock');
+
+  user = await prisma.user.create({ data: { email: `chat-${stamp}@test.local`, fullName: 'Trợ lý', role: 'ORGANIZER', password: 'x' } });
+  const organizationId = await groups.idFor(user.id);
+  // Kịch ở Cần Thơ: dữ liệu demo không có, nên kết quả chỉ gồm sự kiện của test.
+  const create = (title, price, extra = {}) => prisma.event.create({ data: {
+    slug: `chat-${randomUUID()}`, title: `${title} ${stamp}`, category: 'THEATER', location: 'Nhà hát, Cần Thơ',
+    startTime: new Date(Date.now() + 40 * 86400000), endTime: new Date(Date.now() + 41 * 86400000),
+    organizerId: user.id, organizationId,
+    ticketTypes: { create: [{ name: 'Vé', price, totalQuantity: 5, availableQuantity: extra.soldOut ? 0 : 5 }] },
+    ...extra.data,
+  } });
+  await create('Đắt', 900000);
+  await create('Rẻ', 100000, { soldOut: true });
+  await create('Đã huỷ', 1000, { data: { cancelledAt: new Date() } });
+  await create('Sandbox', 1000, { data: { isSandbox: true } });
+  await create('Đã qua', 1000, { data: { startTime: new Date(Date.now() - 2 * 86400000), endTime: new Date(Date.now() - 86400000) } });
+  const titles = body => body.events.map(event => event.title.replace(` ${stamp}`, ''));
+
+  await check('chỉ trả sự kiện công khai còn diễn ra, giá lấy từ database', async () => {
+    const { status: code, body } = await ask({ message: 'kịch ở Cần Thơ rẻ nhất' });
+    assert.equal(code, 200);
+    assert.deepEqual(titles(body), ['Rẻ', 'Đắt']);
+    assert.deepEqual(body.events.map(event => [event.minPrice, event.soldOut]), [[100000, true], [900000, false]]);
+    assert.equal(body.summary, 'Sân khấu · Cần Thơ');
+    assert.deepEqual(Object.keys(body.events[0]).sort(), ['category', 'endTime', 'id', 'location', 'minPrice', 'slug', 'soldOut', 'startTime', 'title']);
+  });
+  await check('lọc theo giá', async () => {
+    assert.deepEqual(titles((await ask({ message: 'kịch ở Cần Thơ dưới 200k' })).body), ['Rẻ']);
+  });
+  await check('không có kết quả thì nới giá và nói rõ', async () => {
+    const { body } = await ask({ message: 'kịch ở Cần Thơ dưới 50k' });
+    assert.match(body.reply, /Bỏ điều kiện giá/);
+    assert.equal(body.total, 2);
+  });
+  await check('câu lạc đề không trả sự kiện; previous sai không làm lỗi', async () => {
+    const { status: code, body } = await ask({ message: 'viết hộ tôi bài thơ', previous: { from: 'x' } });
+    assert.equal(code, 200);
+    assert.equal(body.criteria, null);
+    assert.deepEqual(body.events, []);
+  });
+  await check('câu rỗng, quá dài hoặc sai kiểu trả 400', async () => {
+    for (const message of ['', ' a ', 'x'.repeat(301), 5, undefined]) assert.equal((await ask({ message })).status, 400);
+  });
+  await check('quá 10 câu mỗi phút trả 429', async () => {
+    const codes = [];
+    for (let i = 0; i < 11; i++) codes.push((await ask({ message: 'viết hộ tôi bài thơ' })).status);
+    assert.equal(codes.at(-1), 429);
+  });
+}
+
+async function main() {
+  await unitTests();
+  await geminiTests();
+  await quotaTests();
+  await apiTests();
+  console.log(`\n✅ ${passed} kiểm tra trợ lý tìm sự kiện thành công.`);
+}
+main().catch(error => { console.error(error); process.exitCode = 1; }).finally(async () => {
+  try {
+    if (user) {
+      await prisma.event.deleteMany({ where: { organizerId: user.id } });
+      await groups.cleanup();
+      await prisma.user.delete({ where: { id: user.id } });
+    }
+  } finally {
+    await prisma.$disconnect();
+    redisClient.disconnect();
+    cacheClient.disconnect();
+  }
+});

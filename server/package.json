@@ -29,6 +29,7 @@
   },
   "scripts": {
     "test:waiting-room": "node tests/test-waiting-room.cjs",
+    "test:chat": "node tests/test-chat.cjs",
     "test:discovery": "node tests/test-discovery.cjs",
     "test:promo-codes": "node tests/test-promo-codes.cjs",
     "dev": "ts-node-dev --respawn --transpile-only src/app.ts",

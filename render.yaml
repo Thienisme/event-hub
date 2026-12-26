@@ -54,6 +54,9 @@ services:
         sync: false
       - key: MOMO_SECRET_KEY
         sync: false
+      # Trợ lý tìm sự kiện (Google Gemini), để trống thì ẩn nút trợ lý
+      - key: GEMINI_API_KEY
+        sync: false
       - key: STORAGE_DRIVER
         value: db
       - key: SERVE_CLIENT_DIR

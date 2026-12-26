@@ -2,6 +2,7 @@ import { DEMO_ACCOUNTS } from '../config/demo';
 import { z } from 'zod';
 import { Prisma } from '@prisma/client';
 import { UPLOADED_IMAGE_PATH } from './storage';
+import { criteriaSchema } from './eventAssistant';
 
 /** URL banner hợp lệ: http(s) tuyệt đối, hoặc đường dẫn ảnh đã tải lên server. */
 const isValidBannerUrl = (value: string): boolean => {
@@ -418,4 +419,11 @@ export const updateOrganizationMemberSchema = z.object({ role: orgRoleField });
 export const addOrganizationMemberSchema = updateOrganizationMemberSchema.extend({
   email: z.string({ message: 'Email không hợp lệ!' }).trim().toLowerCase()
     .max(LIMITS.EMAIL, 'Email không hợp lệ!').email('Email không hợp lệ!'),
+});
+
+export const chatSchema = z.object({
+  message: z.string({ error: 'Vui lòng nhập câu hỏi!' }).trim()
+    .min(2, 'Câu hỏi quá ngắn!').max(300, 'Câu hỏi tối đa 300 ký tự!'),
+  // Tiêu chí lượt trước do client giữ; sai định dạng thì coi như không có.
+  previous: criteriaSchema.nullable().catch(null).default(null),
 });
