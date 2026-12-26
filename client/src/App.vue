@@ -8,6 +8,7 @@ import { useAuthStore } from './stores/auth';
 import apiClient from './api/axios';
 import UserAvatar from './components/UserAvatar.vue';
 import AppToast from './components/AppToast.vue';
+import ChatAssistant from './components/ChatAssistant.vue';
 import PendingOrderBanner from './components/PendingOrderBanner.vue';
 import HeaderSearch from './components/HeaderSearch.vue';
 import ThemeToggle from './components/ThemeToggle.vue';
@@ -257,6 +258,7 @@ const handleLogout = () => {
         </div>
       </div>
     </footer>
+    <ChatAssistant />
     <AppToast />
   </div>
 </template>

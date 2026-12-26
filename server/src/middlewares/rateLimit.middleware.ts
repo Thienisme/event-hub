@@ -1,4 +1,5 @@
 import { isRestrictedDemo } from '../config/demo';
+import { aiDailyLimit, aiProvider } from '../config/ai';
 import rateLimit, { type Options } from 'express-rate-limit';
 import { RedisRateLimitStore } from '../utils/rateLimitStore';
 
@@ -204,4 +205,27 @@ export const demoLoginRateLimiter = createLimiter('demo-login', {
   message: { message: 'Đăng nhập demo quá nhiều lần. Vui lòng thử lại sau 1 phút!' },
   standardHeaders: true,
   legacyHeaders: false,
+});
+
+const chatLimitOptions = { standardHeaders: true, legacyHeaders: false };
+/** Trợ lý tìm sự kiện: lượt gọi AI có hạn và API công khai, nên chặn theo IP lẫn toàn web. */
+export const chatIpLimiter = createLimiter('chat-ip', {
+  ...chatLimitOptions,
+  windowMs: 60_000,
+  max: 10,
+  message: { message: 'Bạn hỏi hơi nhanh. Vui lòng thử lại sau 1 phút!' },
+});
+/** Hạn mức lượt gọi AI. Hết lượt không chặn khách mà chuyển sang tìm theo từ khoá (chat.controller.ts). */
+const aiQuotaOptions: Partial<Options> = {
+  ...chatLimitOptions,
+  windowMs: 24 * 60 * 60_000,
+  // Câu trùng đã có sẵn kết quả, hoặc hạn mức trước đã hết: không gọi AI nên không tính lượt.
+  skip: (_req, res) => aiProvider() !== 'gemini' || Boolean(res.locals.recalled || res.locals.aiExhausted),
+  handler: (_req, res, next) => { res.locals.aiExhausted = true; next(); },
+};
+export const chatIpDailyLimiter = createLimiter('chat-ip-day', { ...aiQuotaOptions, max: 60 });
+export const chatDailyLimiter = createLimiter('chat-day', {
+  ...aiQuotaOptions,
+  max: aiDailyLimit(),
+  keyGenerator: () => 'all',
 });

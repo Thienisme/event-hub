@@ -33,8 +33,8 @@ const sections = [
   {
     "id": "thanh-toan",
     "title": "4. Thanh toán và huỷ đơn",
-    "lead": "Thanh toán hoàn toàn giả lập.",
-    "text": "Khi chức năng giả lập được bật, xác nhận đơn còn hạn sẽ tạo mã QR cho mỗi vé. Chưa thu tiền thật và chưa có chức năng hoàn tiền.",
+    "lead": "Thanh toán chạy ở chế độ thử nghiệm.",
+    "text": "Đơn thanh toán thành công khi còn hạn sẽ có mã QR cho mỗi vé. EventHub không thu tiền thật. Khi ban tổ chức huỷ sự kiện, đơn đã thanh toán được ghi nhận chờ hoàn tiền; ban tổ chức hoàn tiền ngoài hệ thống.",
     "items": [
       "Chỉ huỷ được đơn đang chờ thanh toán; vé được trả về kho.",
       "Đơn đã xác nhận thanh toán hoặc đã hết hạn không thể huỷ."
@@ -83,7 +83,7 @@ const sections = [
     <header class="space-y-3">
       <p class="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Thông tin sử dụng</p>
       <h1 class="text-3xl sm:text-4xl font-extrabold tracking-tight">Điều khoản sử dụng</h1>
-      <p class="text-sm text-muted-foreground">Cập nhật lần cuối: 12/11/2026</p>
+      <p class="text-sm text-muted-foreground">Cập nhật lần cuối: 26/12/2026</p>
       <p class="text-sm sm:text-base leading-7 text-muted-foreground">Thông tin dành cho người sử dụng EventHub.</p>
     </header>
 
