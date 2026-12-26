@@ -8,6 +8,7 @@ export interface ChatEvent {
   slug: string | null;
   title: string;
   location: string;
+  bannerUrl: string | null;
   category: EventCategory;
   startTime: string;
   endTime: string;

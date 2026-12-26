@@ -253,7 +253,7 @@ async function apiTests() {
     assert.deepEqual(titles(body), ['Rẻ', 'Đắt']);
     assert.deepEqual(body.events.map(event => [event.minPrice, event.soldOut]), [[100000, true], [900000, false]]);
     assert.equal(body.summary, 'Sân khấu · Cần Thơ');
-    assert.deepEqual(Object.keys(body.events[0]).sort(), ['category', 'endTime', 'id', 'location', 'minPrice', 'slug', 'soldOut', 'startTime', 'title']);
+    assert.deepEqual(Object.keys(body.events[0]).sort(), ['bannerUrl', 'category', 'endTime', 'id', 'location', 'minPrice', 'slug', 'soldOut', 'startTime', 'title']);
   });
   await check('lọc theo giá', async () => {
     assert.deepEqual(titles((await ask({ message: 'kịch ở Cần Thơ dưới 200k' })).body), ['Rẻ']);
