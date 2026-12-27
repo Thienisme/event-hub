@@ -2,6 +2,7 @@ import { defineStore } from 'pinia';
 import { ref } from 'vue';
 import apiClient from '../api/axios';
 import type { EventCategory } from '../utils/categories';
+import { CHAT_HISTORY_KEY, clearChatHistory, loadChatHistory, saveChatHistory } from '../utils/chatHistory';
 
 export interface ChatEvent {
   id: string;
@@ -35,14 +36,19 @@ export interface ChatMessage {
   events?: ChatEvent[];
 }
 
-// Hội thoại chỉ nằm trong RAM: tải lại trang là mất, không lưu câu hỏi của khách ở đâu cả.
+// Hội thoại chỉ lưu trên trình duyệt của khách (utils/chatHistory.ts), server không lưu câu hỏi.
 export const useChatStore = defineStore('chat', () => {
   const enabled = ref(false);
   const mock = ref(false);
-  const messages = ref<ChatMessage[]>([]);
+  const history = loadChatHistory();
+  const messages = ref<ChatMessage[]>((history?.messages ?? []).map((message, index) => ({ ...message, id: index + 1 })));
+  /** Phần đoạn chat lấy lại từ lần trước: tin cuối cùng và lúc lưu, để nhắc giá có thể đã đổi. */
+  const restored = ref(history ? { lastId: messages.value.length, savedAt: history.savedAt } : null);
   const busy = ref(false);
-  let criteria: unknown = null;
-  let nextId = 1;
+  let criteria: unknown = history?.criteria ?? null;
+  let nextId = messages.value.length + 1;
+  // Tăng mỗi lần xoá đoạn chat, để câu trả lời về muộn không ghi lại vào đoạn chat mới.
+  let conversation = 0;
   let statusLoaded = false;
 
   async function loadStatus() {
@@ -60,27 +66,45 @@ export const useChatStore = defineStore('chat', () => {
 
   async function ask(text: string) {
     if (busy.value) return;
+    const current = conversation;
     messages.value.push({ id: nextId++, from: 'user', text });
     busy.value = true;
     try {
       const { data } = await apiClient.post<ChatAnswer>('/chat', { message: text, previous: criteria });
+      if (current !== conversation) return;
       // Câu lạc đề không xoá ngữ cảnh đang tìm.
       if (data.criteria) criteria = data.criteria;
       messages.value.push({ id: nextId++, from: 'assistant', text: data.reply, answers: data.answers, summary: data.summary, events: data.events });
+      saveChatHistory(messages.value, criteria);
     } catch (error: any) {
+      if (current !== conversation) return;
       messages.value.push({
         id: nextId++, from: 'assistant',
         text: error.response?.data?.message || 'Không kết nối được trợ lý. Vui lòng thử lại.',
       });
     } finally {
-      busy.value = false;
+      if (current === conversation) busy.value = false;
     }
   }
 
-  function reset() {
+  function clearMessages() {
+    conversation++;
     messages.value = [];
+    restored.value = null;
+    busy.value = false;
     criteria = null;
   }
 
-  return { enabled, mock, messages, busy, loadStatus, ask, reset };
+  /** Xoá đoạn chat cả trên màn hình lẫn trong trình duyệt (hỏi lại từ đầu, đăng xuất). */
+  function reset() {
+    clearMessages();
+    clearChatHistory();
+  }
+
+  // Tab khác vừa xoá (vd đăng xuất trên máy dùng chung) thì tab này cũng xoá theo.
+  window.addEventListener('storage', event => {
+    if (event.key === CHAT_HISTORY_KEY && event.newValue === null) clearMessages();
+  });
+
+  return { enabled, mock, messages, restored, busy, loadStatus, ask, reset };
 });
