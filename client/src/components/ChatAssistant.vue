@@ -36,6 +36,9 @@ const followUps = computed(() => {
   if (chat.mock || chat.busy || !count) return [];
   return FOLLOW_UPS.filter(item => !item.skip.test(question.text) && (!item.needsMany || count > 1)).map(item => item.text);
 });
+const savedTime = computed(() => chat.restored && new Date(chat.restored.savedAt).toLocaleString('vi-VN', {
+  hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'numeric',
+}));
 const visible = computed(() => chat.enabled && PAGES.has(String(route.name)));
 onMounted(chat.loadStatus);
 
@@ -140,31 +143,34 @@ function restart() {
           </div>
         </div>
 
-        <div
-          v-for="message in chat.messages"
-          :key="message.id"
-          data-message
-          class="duration-200 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2"
-          :class="message.from === 'user' ? 'flex justify-end' : 'space-y-3'"
-        >
-          <p v-if="message.from === 'user'" class="max-w-[85%] break-words rounded-xl rounded-br-none bg-primary px-3.5 py-2 text-primary-foreground">
-            <span class="sr-only">Bạn: </span>{{ message.text }}
+        <template v-for="message in chat.messages" :key="message.id">
+          <div
+            data-message
+            class="duration-200 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2"
+            :class="message.from === 'user' ? 'flex justify-end' : 'space-y-3'"
+          >
+            <p v-if="message.from === 'user'" class="max-w-[85%] break-words rounded-xl rounded-br-none bg-primary px-3.5 py-2 text-primary-foreground">
+              <span class="sr-only">Bạn: </span>{{ message.text }}
+            </p>
+            <template v-else>
+              <div v-if="message.text || message.summary" class="w-fit max-w-[92%] rounded-xl rounded-bl-none bg-muted px-3.5 py-2">
+                <p v-if="message.text" class="break-words"><span class="sr-only">Trợ lý: </span>{{ message.text }}</p>
+                <p v-if="message.summary" class="break-words text-xs leading-5 text-muted-foreground">Đang tìm: {{ message.summary }}</p>
+              </div>
+              <div v-for="answer in message.answers" :key="answer.id" class="max-w-[92%] rounded-xl rounded-bl-none bg-muted px-3.5 py-3">
+                <p class="break-words font-bold leading-5">{{ answer.question }}</p>
+                <p class="mt-1.5 break-words">{{ answer.answer }}</p>
+                <router-link :to="`/faq#${answer.id}`" class="mt-1.5 inline-flex items-center gap-1 py-1 text-sm font-medium underline underline-offset-4">Xem trong Câu hỏi thường gặp<ArrowUpRight class="size-4" aria-hidden="true" /></router-link>
+              </div>
+              <ul v-if="message.events?.length" class="space-y-3">
+                <li v-for="event in message.events" :key="event.id"><ChatEventTicket :event="event" :featured="message.events.length === 1" /></li>
+              </ul>
+            </template>
+          </div>
+          <p v-if="message.id === chat.restored?.lastId" class="border-t border-dashed border-border pt-2 text-center text-xs leading-5 text-muted-foreground">
+            Đoạn chat lưu lúc {{ savedTime }}.<template v-if="chat.messages.some(item => item.events?.length)"> Giá và số vé có thể đã đổi.</template>
           </p>
-          <template v-else>
-            <div v-if="message.text || message.summary" class="w-fit max-w-[92%] rounded-xl rounded-bl-none bg-muted px-3.5 py-2">
-              <p v-if="message.text" class="break-words"><span class="sr-only">Trợ lý: </span>{{ message.text }}</p>
-              <p v-if="message.summary" class="break-words text-xs leading-5 text-muted-foreground">Đang tìm: {{ message.summary }}</p>
-            </div>
-            <div v-for="answer in message.answers" :key="answer.id" class="max-w-[92%] rounded-xl rounded-bl-none bg-muted px-3.5 py-3">
-              <p class="break-words font-bold leading-5">{{ answer.question }}</p>
-              <p class="mt-1.5 break-words">{{ answer.answer }}</p>
-              <router-link :to="`/faq#${answer.id}`" class="mt-1.5 inline-flex items-center gap-1 py-1 text-sm font-medium underline underline-offset-4">Xem trong Câu hỏi thường gặp<ArrowUpRight class="size-4" aria-hidden="true" /></router-link>
-            </div>
-            <ul v-if="message.events?.length" class="space-y-3">
-              <li v-for="event in message.events" :key="event.id"><ChatEventTicket :event="event" :featured="message.events.length === 1" /></li>
-            </ul>
-          </template>
-        </div>
+        </template>
 
         <ul v-if="followUps.length" class="flex flex-wrap gap-2" aria-label="Hỏi tiếp">
           <li v-for="question in followUps" :key="question">

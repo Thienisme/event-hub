@@ -13,6 +13,10 @@ Khách hỏi bằng câu thường ("cuối tuần này ở Đà Nẵng có gì 
 
 `GET /api/chat/status` trả `{ enabled, mock }`; `enabled: false` thì giao diện ẩn nút.
 
+## Lịch sử đoạn chat
+
+Chỉ lưu trên trình duyệt (`client/src/utils/chatHistory.ts`, `localStorage`), server không lưu. Giữ 40 tin gần nhất cùng tiêu chí đang tìm, nên tải lại trang vẫn hỏi nối tiếp được. Quá 24 giờ kể từ câu trả lời cuối thì xoá ở lần mở trang sau; bấm "Hỏi lại từ đầu" hoặc đăng xuất (`clearSession`) thì xoá ngay, kể cả ở tab khác. Thẻ sự kiện lấy lại là dữ liệu lúc lưu, nên giao diện ghi rõ giá và số vé có thể đã đổi. Đổi dạng `ChatMessage` thì tăng số phiên bản trong khoá.
+
 ## Không được phá
 
 - **AI không viết tên, giá, số vé.** Mọi con số hiện cho khách phải đọc từ database.

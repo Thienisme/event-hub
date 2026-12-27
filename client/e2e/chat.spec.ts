@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { listEvents } from './helpers';
+import { customer, listEvents, loginAs } from './helpers';
 
 // Server E2E không có GEMINI_API_KEY nên trợ lý chạy bản giả lập, không gọi mạng.
 test('hỏi trợ lý, xem kết quả đúng dữ liệu và mở sự kiện', async ({ page, request }) => {
@@ -32,4 +32,55 @@ test('hỏi quy định, đọc câu trả lời và mở đúng mục hỏi đ�
   await panel.getByRole('link', { name: 'Xem trong Câu hỏi thường gặp' }).click();
   await expect(page).toHaveURL(/\/faq#hoan-tien$/);
   await expect(page.locator('#hoan-tien')).toHaveAttribute('open', '');
+});
+
+test('tải lại trang vẫn còn đoạn chat, hỏi lại từ đầu hoặc đăng xuất thì xoá', async ({ page, request, context }) => {
+  await loginAs(page, request, customer);
+  const panel = page.getByRole('dialog', { name: 'Trợ lý EventHub' });
+  const answer = panel.getByText('Khi ban tổ chức huỷ sự kiện');
+  const note = panel.getByText('Đoạn chat lưu lúc');
+  const openPanel = () => page.getByRole('button', { name: 'Hỏi trợ lý' }).click();
+  const ask = () => panel.getByRole('button', { name: 'Có được hoàn tiền không?' }).click();
+
+  await openPanel();
+  await ask();
+  await expect(answer).toBeVisible();
+  await expect(note).toBeHidden();
+  await page.reload();
+  await openPanel();
+  await expect(answer).toBeVisible();
+  await expect(note).toBeVisible();
+
+  await panel.getByRole('button', { name: 'Hỏi lại từ đầu' }).click();
+  await expect(answer).toBeHidden();
+  await page.reload();
+  await openPanel();
+  await expect(panel.getByText('Bạn muốn')).toBeVisible();
+
+  await ask();
+  await expect(answer).toBeVisible();
+  const otherTab = await context.newPage();
+  await otherTab.goto('/');
+  await otherTab.getByRole('button', { name: 'Hỏi trợ lý' }).click();
+  await expect(otherTab.getByText('Khi ban tổ chức huỷ sự kiện')).toBeVisible();
+
+  await panel.getByRole('button', { name: 'Đóng trợ lý' }).click();
+  await page.getByRole('button', { name: 'Mở menu tài khoản', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Đăng xuất' }).click();
+  await expect(page.getByRole('button', { name: 'Mở menu tài khoản', exact: true })).toBeHidden();
+  expect(await page.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith('chatHistory')))).toEqual([]);
+  await expect(otherTab.getByText('Khi ban tổ chức huỷ sự kiện')).toBeHidden();
+});
+
+test('đoạn chat quá 24 giờ hoặc hỏng thì không hiện lại', async ({ page }) => {
+  const message = { id: 1, from: 'user', text: 'Câu hỏi hôm trước' };
+  const saved = (hours: number) => JSON.stringify({ messages: [message], criteria: null, savedAt: Date.now() - hours * 3_600_000 });
+  const panel = page.getByRole('dialog', { name: 'Trợ lý EventHub' });
+  await page.goto('/');
+  for (const [value, kept] of [[saved(23), true], [saved(25), false], ['{hỏng', false]] as const) {
+    await page.evaluate(value => localStorage.setItem('chatHistory:v1', value), value);
+    await page.reload();
+    await page.getByRole('button', { name: 'Hỏi trợ lý' }).click();
+    await expect(panel.getByText(kept ? message.text : 'Bạn muốn')).toBeVisible();
+  }
 });

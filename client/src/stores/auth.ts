@@ -2,6 +2,7 @@ import { defineStore } from 'pinia';
 import { ref, computed } from 'vue';
 import apiClient from '../api/axios';
 import type { OrgRole } from '@/utils/orgRoles';
+import { useChatStore } from './chat';
 
 /**
  * Khớp đúng enum Role trong prisma/schema.prisma của BE.
@@ -149,6 +150,8 @@ export const useAuthStore = defineStore('auth', () => {
     token.value = null;
     isCheckInStaff.value = false;
     localStorage.removeItem('token');
+    // Máy dùng chung: người sau không đọc được câu hỏi của người trước.
+    useChatStore().reset();
   }
 
   // Đăng xuất ngay trên giao diện và thu hồi phiên ở server trong nền.
