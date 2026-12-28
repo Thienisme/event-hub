@@ -135,3 +135,20 @@ test('điện thoại: khung phủ kín, không tự bật bàn phím, thu nhỏ
   await page.getByRole('button', { name: 'Hỏi trợ lý' }).click();
   await expect(panel.getByText('Khi ban tổ chức huỷ sự kiện')).toBeVisible();
 });
+
+test('đang chờ thì báo tiến độ, có kết quả thì các vé hiện đủ', async ({ page }) => {
+  await page.route('**/api/chat', async route => {
+    await new Promise(resolve => setTimeout(resolve, 4_000));
+    await route.continue();
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Hỏi trợ lý' }).click();
+  const panel = page.getByRole('dialog', { name: 'Trợ lý EventHub' });
+  await panel.getByRole('button', { name: 'Âm nhạc' }).click();
+  await expect(panel.getByText('Đang tìm…', { exact: true })).toBeVisible();
+  await expect(panel.getByText('Vẫn đang tìm, chờ chút nhé…')).toBeVisible();
+  await expect(panel.getByText(/sự kiện phù hợp/)).toBeVisible();
+  await expect(panel.getByText(/ang tìm.*…/)).toBeHidden();
+  await expect.poll(() => panel.locator('li:has(a[href^="/events/"])').evaluateAll(items =>
+    items.length > 0 && items.every(item => getComputedStyle(item).opacity === '1'))).toBe(true);
+});

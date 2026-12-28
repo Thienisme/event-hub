@@ -2,7 +2,7 @@
 const { setTimeout: wait } = require('node:timers/promises');
 const base = process.env.BASE_URL?.trim().replace(/\/+$/, '');
 const only = process.argv.slice(2);
-if (!base || only.length > 1 || (only.length && !/^--only=(?:[1-9]|1[0-5])(?:,(?:[1-9]|1[0-5]))*$/.test(only[0]))) {
+if (!base || only.length > 1 || (only.length && !/^--only=(?:[1-9]|1\d|2[01])(?:,(?:[1-9]|1\d|2[01]))*$/.test(only[0]))) {
   console.error('Cách chạy: BASE_URL=http://localhost:5000/api node tests/eval-assistant.cjs [--only=1,2,15]');
   process.exit(1);
 }
@@ -36,6 +36,12 @@ const conversations = [
   [['any music events in Da Nang?', search(c => c.categories?.includes('MUSIC') && c.location === 'Đà Nẵng', 'Thiếu âm nhạc hoặc nơi chưa về tên chuẩn')]],
   [['không thích nhạc, có gì khác ở Huế không', search(c =>
     c.excludeCategories?.includes('MUSIC') && c.categories?.length === 0 && /Huế/i.test(c.location), 'Sai loại trừ hoặc nơi')]],
+  [['cuối tháng 1 miền trung có gì hay', search(c => c.location === 'miền Trung' && c.from, 'Chưa hiểu vùng hoặc ngày')]],
+  [['sự kiện nào đã kết thúc rồi', search(c => c.past === true, 'Chưa hiểu là sự kiện đã qua')]],
+  [['tháng trước có sự kiện gì', search(c => c.past === true && c.from && c.to, 'Chưa hiểu tháng trước')]],
+  [['sự kiện nào đang hot nhất', search(c => c.sort === 'popular', 'Chưa xếp theo lượng bán')]],
+  [['mày là con gì thế, biết làm những gì', ({ reply }) => reply.startsWith('Mình là trợ lý tự động') ? '' : 'Chưa tự giới thiệu']],
+  [['đêm nhạc trinhj giá bao nhiêu', event]],
 ];
 
 async function main() {

@@ -4,9 +4,10 @@ import prisma from '../utils/prisma';
 import { aiProvider } from '../config/ai';
 import { AppError, handleControllerError } from '../utils/errors';
 import { parseEventFilters } from '../utils/eventFilters';
+import { locationWhere } from '../utils/places';
 import { answerKey, recallAnswer, rememberAnswer } from '../utils/assistantCache';
 import {
-  criteriaFilters, criteriaSchema, describeCriteria, describeMissingName, describeNoMatch, faqAnswers, locationNames, relaxCriteria,
+  ABOUT_REPLY, criteriaFilters, criteriaSchema, describeCriteria, describeMissingName, describeNoMatch, faqAnswers, relaxCriteria,
   keywordCriteria, keywordRank, matchEventsByName, priceLabel, specificKeywords, smallTalkReply, understandByKeywords, understandQuestion, vietnamToday, withoutFilter,
   type FilterKey, type SearchCriteria, type Understanding,
 } from '../utils/eventAssistant';
@@ -17,21 +18,23 @@ const MAX_SCAN = 200;
 
 const EVENT_SELECT = {
   id: true, description: true, slug: true, title: true, location: true, bannerUrl: true, category: true, startTime: true, endTime: true,
-  ticketTypes: { select: { name: true, price: true, availableQuantity: true, saleStart: true, saleEnd: true } },
+  ticketTypes: { select: { name: true, price: true, totalQuantity: true, availableQuantity: true, saleStart: true, saleEnd: true } },
 } as const;
 
 type ChatRow = Prisma.EventGetPayload<{ select: typeof EVENT_SELECT }>;
-const publicEvents = (now: Date) => ({ cancelledAt: null, isSandbox: false, endTime: { gte: now } });
-const scan = (where: Prisma.EventWhereInput, now = new Date()) => prisma.event.findMany({
-  where: { ...where, ...publicEvents(now) },
+const publicEvents = (now: Date, past: boolean) => ({ cancelledAt: null, isSandbox: false, endTime: past ? { lt: now } : { gte: now } });
+/** Sự kiện đã kết thúc thì gần đây nhất đứng đầu. */
+const scan = (where: Prisma.EventWhereInput, now = new Date(), past = false) => prisma.event.findMany({
+  where: { ...where, ...publicEvents(now, past) },
   select: EVENT_SELECT,
-  orderBy: [{ startTime: 'asc' }, { id: 'asc' }],
+  orderBy: [{ startTime: past ? 'desc' : 'asc' }, { id: 'asc' }],
   take: MAX_SCAN,
 });
 
 const minPriceOf = ({ ticketTypes }: ChatRow) =>
   ticketTypes.length ? Math.min(...ticketTypes.map(ticket => Number(ticket.price))) : null;
 const availableOf = ({ ticketTypes }: ChatRow) => ticketTypes.reduce((sum, ticket) => sum + ticket.availableQuantity, 0);
+const soldOf = ({ ticketTypes }: ChatRow) => ticketTypes.reduce((sum, ticket) => sum + ticket.totalQuantity - ticket.availableQuantity, 0);
 
 function cards(rows: ChatRow[]) {
   return rows.slice(0, MAX_RESULTS).map(row => {
@@ -56,14 +59,14 @@ async function searchEvents(criteria: SearchCriteria) {
     AND: [
       ...(excludeCategories.length ? [{ category: { notIn: excludeCategories } }] : []),
       ...(topics.length ? [{ OR: topics }] : []),
-      ...(location ? [{ OR: locationNames(location).map(name => ({ location: { contains: name } })) }] : []),
+      ...(location ? [locationWhere(location)] : []),
     ],
-  });
+  }, new Date(), criteria.past);
 
   // MySQL so khớp không phân biệt dấu, nên lọc lại những dòng không thật sự nhắc tới từ khoá.
   const events = found.filter(event => !topics.length || categories.includes(event.category) || keywordRank(event, keywords, specific));
   // Cùng hạng thì giữ thứ tự ngày.
-  const rank = (event: ChatRow) => criteria.sort === 'available' ? availableOf(event)
+  const rank = (event: ChatRow) => criteria.sort === 'available' ? availableOf(event) : criteria.sort === 'popular' ? soldOf(event)
     : criteria.sort === 'cheapest' ? -(minPriceOf(event) ?? Infinity) : keywordRank(event, keywords, specific);
   return events.sort((a, b) => rank(b) - rank(a));
 }
@@ -114,18 +117,22 @@ async function readQuestion(message: string, previous: SearchCriteria | null, lo
 }
 
 /** Tìm theo tiêu chí và viết câu trả lời. Không có kết quả thì nói rõ, rồi nới dần từng điều kiện. */
-async function answerSearch(criteria: SearchCriteria, notice = '') {
+async function answerSearch(asked: SearchCriteria, notice = '') {
+  // "Tháng trước có gì": cả khoảng ngày đã qua thì chỉ có thể là sự kiện đã kết thúc.
+  const criteria = asked.to && asked.to < vietnamToday() ? { ...asked, past: true } : asked;
   const understood = { criteria, summary: describeCriteria(criteria), filters: criteriaFilters(criteria) };
   const rows = await searchEvents(criteria);
   const total = rows.length;
   const events = cards(rows);
   if (total) {
     const price = events[0].minPrice;
-    let count = `Có ${total} sự kiện phù hợp`;
+    let count = `Có ${total} sự kiện ${criteria.past ? 'đã kết thúc' : 'phù hợp'}`;
     if (criteria.sort === 'cheapest' && price !== null) {
       const label = price === 0 ? 'miễn phí' : `từ ${priceLabel(price)}`;
       count += total === 1 ? `, vé ${label}. Không có sự kiện nào rẻ hơn` : `, rẻ nhất ${label}`;
-    } else if (criteria.sort === 'available') {
+    } else if (criteria.sort === 'popular') {
+      count += total > 1 ? ', bán chạy nhất đứng đầu' : '';
+    } else if (criteria.sort === 'available' && !criteria.past) {
       count += `, nhiều nhất còn ${availableOf(rows[0])} vé`;
     }
     const reply = describeMissingName(criteria, rows) || `${count}.`;
@@ -165,7 +172,18 @@ function eventDetails(event: ChatRow, now: Date) {
 
 async function answerEvent({ name, categories }: Extract<Understanding, { kind: 'event' }>) {
   const now = new Date();
-  const matches = matchEventsByName(name, await scan({}, now));
+  const upcoming = await scan({}, now);
+  let matches = matchEventsByName(name, upcoming);
+  let guess = '';
+  if (!matches.length) {
+    const [ended] = matchEventsByName(name, await scan({}, now, true), { full: true });
+    if (ended) {
+      const reply = `${ended.title} đã kết thúc lúc ${localTime(ended.endTime, true)}, tại ${ended.location}.`;
+      return { ...NO_EVENTS, reply, events: cards([ended]), total: 1 };
+    }
+    matches = matchEventsByName(name, upcoming, { typo: true });
+    guess = `Không có sự kiện nào tên đúng “${name}”. Có phải bạn hỏi `;
+  }
   const total = matches.length;
   if (!total) {
     const missing = `Không có sự kiện sắp tới nào tên “${name}”.`;
@@ -175,7 +193,8 @@ async function answerEvent({ name, categories }: Extract<Understanding, { kind: 
     if (similar?.total) return { ...similar, reply: `${missing} Các sự kiện khác thuộc loại ${similar.summary}:` };
     return { ...NO_EVENTS, reply: `${missing} Bạn thử tìm theo loại, nơi hoặc ngày nhé.` };
   }
-  const reply = total === 1 ? eventDetails(matches[0], now)
+  const reply = total === 1 ? `${guess && `${guess}sự kiện này?\n`}${eventDetails(matches[0], now)}`
+    : guess ? `${guess}một trong các sự kiện này:`
     : `Có ${total} sự kiện tên gần giống “${name}”, bạn xem sự kiện nào:`;
   return { ...NO_EVENTS, reply, events: cards(matches), total };
 }
@@ -200,9 +219,10 @@ export const askAssistant = async (req: Request, res: Response) => {
         answers, ...NO_EVENTS,
       });
     }
+    if (understood.kind === 'about') return res.json({ reply: ABOUT_REPLY, ...NO_EVENTS });
     if (understood.kind === 'other') {
       return res.json({
-        reply: 'Mình chỉ giúp tìm sự kiện và giải đáp cách dùng EventHub. Bạn thử hỏi “triển lãm ở Huế dưới 100k” hoặc “có được hoàn tiền không”.',
+        reply: 'Câu này mình chưa trả lời được. Mình giúp tìm sự kiện và giải đáp cách dùng EventHub, bạn thử hỏi “triển lãm ở Huế dưới 100k” hoặc “có được hoàn tiền không”.',
         ...NO_EVENTS,
       });
     }

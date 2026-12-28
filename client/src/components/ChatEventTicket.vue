@@ -11,6 +11,7 @@ const part = (options: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat('vi-VN', { timeZone: APP_TIMEZONE, ...options }).format(new Date(props.event.startTime));
 const day = part({ day: '2-digit' });
 const month = part({ month: 'numeric' });
+const ended = new Date(props.event.endTime).getTime() < Date.now();
 const city = props.event.location.split(',').pop()?.trim() ?? '';
 </script>
 
@@ -42,7 +43,8 @@ const city = props.event.location.split(',').pop()?.trim() ?? '';
         <h3 class="line-clamp-2 break-words font-extrabold leading-tight underline-offset-4 group-hover:underline" :class="featured ? 'text-xl' : 'text-base'">{{ event.title }}</h3>
         <p class="truncate text-xs text-muted-foreground">{{ formatEventDateShort(event.startTime, event.endTime) }}</p>
         <p class="mt-auto pt-0.5 font-mono text-sm font-bold tabular-nums">
-          <span v-if="event.soldOut" class="text-stamp">Hết vé</span>
+          <span v-if="ended" class="font-medium text-muted-foreground">Đã kết thúc</span>
+          <span v-else-if="event.soldOut" class="text-stamp">Hết vé</span>
           <span v-else-if="event.minPrice === null" class="font-medium text-muted-foreground">Chưa mở bán</span>
           <span v-else-if="event.minPrice === 0">Miễn phí</span>
           <template v-else><span class="font-medium text-muted-foreground">Từ</span>{{ ' ' }}<span class="text-brand">{{ formatPrice(event.minPrice) }}</span></template>
