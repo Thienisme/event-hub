@@ -8,7 +8,7 @@ import { locationWhere, plain } from '../utils/places';
 import { answerKey, recallAnswer, rememberAnswer } from '../utils/assistantCache';
 import {
   ABOUT_REPLY, COMPLAINT_REPLY, PRAISE_REPLY, isRegret, criteriaFilters, criteriaSchema, describeCriteria, describeMissingName, describeNoMatch, faqAnswers, relaxCriteria,
-  keywordCriteria, keywordRank, matchEventsByName, priceLabel, specificKeywords, smallTalkReply, understandByKeywords, understandQuestion, vietnamToday, withoutFilter,
+  keywordCriteria, keywordRank, matchEventsByName, priceLabel, quoteDescription, specificKeywords, smallTalkReply, understandByKeywords, understandQuestion, vietnamToday, withoutFilter,
   type FilterKey, type SearchCriteria, type Understanding,
 } from '../utils/eventAssistant';
 
@@ -170,7 +170,15 @@ function eventDetails(event: ChatRow, now: Date) {
   return lines.join('\n');
 }
 
-async function answerEvent({ name, categories }: Extract<Understanding, { kind: 'event' }>) {
+/** Chỉ trích lời ban tổ chức, không tự kết luận được hay không. */
+function describeDetails({ title, description }: ChatRow, details: string[]) {
+  if (!details.length) return '';
+  const quotes = quoteDescription(description, details);
+  return quotes.length ? `Mô tả của ban tổ chức có nhắc tới việc này:\n${quotes.map(quote => `“${quote}”`).join('\n')}\n\n`
+    : `Ban tổ chức chưa ghi gì về “${details[0]}” trong mô tả của ${title}.\n\n`;
+}
+
+async function answerEvent({ name, categories, details }: Extract<Understanding, { kind: 'event' }>) {
   const now = new Date();
   const upcoming = await scan({}, now);
   let matches = matchEventsByName(name, upcoming);
@@ -193,7 +201,7 @@ async function answerEvent({ name, categories }: Extract<Understanding, { kind: 
     if (similar?.total) return { ...similar, reply: `${missing} Các sự kiện khác thuộc loại ${similar.summary}:` };
     return { ...NO_EVENTS, reply: `${missing} Bạn thử tìm theo loại, nơi hoặc ngày nhé.` };
   }
-  const reply = total === 1 ? `${guess && `${guess}sự kiện này?\n`}${eventDetails(matches[0], now)}`
+  const reply = total === 1 ? `${guess && `${guess}sự kiện này?\n`}${describeDetails(matches[0], details)}${eventDetails(matches[0], now)}`
     : guess ? `${guess}một trong các sự kiện này:`
     : `Có ${total} sự kiện tên gần giống “${name}”, bạn xem sự kiện nào:`;
   return { ...NO_EVENTS, reply, events: cards(matches), total };

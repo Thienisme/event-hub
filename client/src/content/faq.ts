@@ -39,6 +39,12 @@ export const FAQ_GROUPS: FaqGroup[] = [
         keywords: ['khong dat duoc', 'chua dat duoc', 'chua mo ban'],
       },
       {
+        id: 'nang-hang',
+        question: 'Đổi hoặc nâng hạng vé được không?',
+        answer: 'Chưa hỗ trợ đổi loại vé. Đơn chưa thanh toán thì huỷ rồi đặt lại loại bạn muốn. Đơn đã thanh toán thì cần đặt thêm đơn mới; vé cũ có thể chuyển cho người khác trước khi sự kiện bắt đầu.',
+        keywords: ['nang hang', 'nang ve', 'nang len ve', 'doi loai ve', 'doi sang ve', 'len ve vip'],
+      },
+      {
         id: 'ma-giam-gia',
         question: 'Dùng mã giảm giá thế nào?',
         answer: 'Nhập mã ở trang thanh toán trước khi bắt đầu trả tiền. Ưu đãi công khai của sự kiện cũng hiện ở đó để bạn chọn. Mã có thể có thời hạn, số lượt dùng và giới hạn cho mỗi tài khoản.',
@@ -63,6 +69,18 @@ export const FAQ_GROUPS: FaqGroup[] = [
     title: 'Thanh toán và huỷ',
     questions: [
       {
+        id: 'cach-thanh-toan',
+        question: 'Thanh toán được bằng những cách nào?',
+        answer: 'Trang thanh toán chỉ hiện những cách đang bật: VNPay, ví MoMo hoặc Thanh toán thử. Chưa nhận tiền mặt hay chuyển khoản trực tiếp. Mọi cách đều chạy ở chế độ thử nghiệm, không thu tiền thật.',
+        keywords: ['cach thanh toan', 'cach nao thanh toan', 'thanh toan bang', 'thanh toan duoc bang', 'tra tien mat', 'thanh toan tien mat', 'chuyen khoan', 'hinh thuc thanh toan', 'phuong thuc thanh toan'],
+      },
+      {
+        id: 'chua-co-ve',
+        question: 'Đã thanh toán mà chưa thấy vé?',
+        answer: 'Mở Đơn hàng của tôi: đơn đã xác nhận thì vé và QR nằm ở đó, kể cả khi email đến chậm. Đơn vẫn chờ thanh toán thì đợi vài phút rồi tải lại trang. Nếu tiền về sau khi đơn đã hết hạn hoặc bị huỷ, hệ thống không cấp vé mà ghi nhận khoản cần hoàn.',
+        keywords: ['chua thay ve', 'chua co ve', 'chua nhan duoc ve', 'khong nhan duoc ve', 'khong thay ve', 'bi tru tien ma', 'thanh toan roi ma', 'thanh toan loi'],
+      },
+      {
         id: 'tru-tien-that',
         question: 'Thanh toán có trừ tiền thật không?',
         answer: 'Không. EventHub là bản demo/đồ án, các cổng thanh toán chạy ở chế độ thử nghiệm nên không thu tiền thật. Đừng nhập thông tin thẻ thật; với VNPay, hãy dùng thẻ thử hiện ở trang thanh toán.',
@@ -85,6 +103,12 @@ export const FAQ_GROUPS: FaqGroup[] = [
         question: 'Có được hoàn tiền không?',
         answer: 'Khi ban tổ chức huỷ sự kiện, đơn đã thanh toán được ghi nhận chờ hoàn tiền và bạn nhận email báo. Ban tổ chức hoàn tiền ngoài hệ thống; trạng thái hiện trong Đơn hàng của tôi. Tự đổi ý sau khi đã thanh toán thì chưa hỗ trợ hoàn tiền.',
         keywords: ['hoan tien', 'hoan lai tien', 'lay lai tien', 'su kien bi huy'],
+      },
+      {
+        id: 'hoa-don',
+        question: 'Có xuất hoá đơn không?',
+        answer: 'Chưa xuất hoá đơn, kể cả hoá đơn VAT. Bạn xem lại số tiền và các vé đã đặt trong Đơn hàng của tôi. EventHub là bản demo nên không phát sinh giao dịch thật.',
+        keywords: ['hoa don', 'xuat vat'],
       },
     ],
   },
@@ -116,6 +140,18 @@ export const FAQ_GROUPS: FaqGroup[] = [
         answer: 'Được, trong Đơn hàng của tôi, nếu vé đã xác nhận, chưa soát và sự kiện chưa bắt đầu. Người nhận cần có tài khoản EventHub. Chuyển xong, mã QR cũ hết hiệu lực và người nhận có mã mới.',
         keywords: ['chuyen ve', 'chuyen nhuong', 'tang ve', 'cho nguoi khac'],
       },
+      {
+        id: 'ban-lai',
+        question: 'Bán lại vé được không?',
+        answer: 'EventHub chưa có chỗ rao bán lại vé. Bạn có thể chuyển vé cho người có tài khoản EventHub trong Đơn hàng của tôi. Việc trả tiền giữa hai người nằm ngoài hệ thống, EventHub không giữ tiền và không bảo đảm.',
+        keywords: ['ban lai ve', 'ban lai', 'sang nhuong', 'pass ve'],
+      },
+      {
+        id: 'quy-dinh-rieng',
+        question: 'Có chỗ gửi xe không, trẻ em vào được không?',
+        answer: 'Những việc này do ban tổ chức từng sự kiện quy định và ghi trong phần mô tả ở trang sự kiện. Hỏi trợ lý kèm tên sự kiện, trợ lý sẽ tìm trong phần mô tả giúp bạn.',
+        keywords: ['gui xe', 'do xe', 'tre em vao duoc', 'cho tre em vao khong', 'quy dinh trang phuc', 'an mac'],
+      },
     ],
   },
   {
@@ -145,6 +181,30 @@ export const FAQ_GROUPS: FaqGroup[] = [
         question: 'Phiên đăng nhập lưu ở đâu?',
         answer: 'Token đăng nhập được lưu trong localStorage của trình duyệt. Hãy đăng xuất khi dùng máy chung, giữ kín mật khẩu, token và liên kết đặt lại mật khẩu.',
         keywords: ['phien dang nhap'],
+      },
+    ],
+  },
+  {
+    id: 'ho-tro',
+    title: 'Hỗ trợ và riêng tư',
+    questions: [
+      {
+        id: 'lien-he',
+        question: 'Gặp nhân viên hỗ trợ ở đâu?',
+        answer: 'EventHub là bản demo/đồ án nên chưa có tổng đài hay nhân viên trực. Bạn xem trang Câu hỏi thường gặp hoặc hỏi trợ lý về cách đặt vé, thanh toán, nhận vé và vào cổng.',
+        keywords: ['gap nhan vien', 'nhan vien tu van', 'nhan vien ho tro', 'tu van vien', 'tong dai', 'hotline', 'so dien thoai ho tro', 'gap nguoi that', 'lien he ho tro', 'cskh', 'cham soc khach hang'],
+      },
+      {
+        id: 'lien-he-btc',
+        question: 'Liên hệ ban tổ chức thế nào?',
+        answer: 'Tên ban tổ chức hiện ở trang sự kiện, nhưng EventHub chưa hiện thông tin liên hệ và chưa có chỗ nhắn tin. Ban tổ chức có thể gửi email cho người đang giữ vé khi cần báo tin.',
+        keywords: ['lien he ban to chuc', 'lien lac ban to chuc', 'nhan tin cho ban to chuc', 'lien he btc'],
+      },
+      {
+        id: 'rieng-tu',
+        question: 'Thông tin cá nhân được dùng thế nào?',
+        answer: 'EventHub lưu họ tên, email, đơn hàng và mật khẩu đã băm. Ban tổ chức xem được họ tên, email của người giữ vé sự kiện mình. Câu hỏi cho trợ lý được gửi tới Google AI, nên đừng nhập thông tin cá nhân. Chi tiết ở trang Chính sách bảo mật.',
+        keywords: ['thong tin ca nhan', 'rieng tu', 'bao mat', 'du lieu ca nhan', 'lo thong tin'],
       },
     ],
   },

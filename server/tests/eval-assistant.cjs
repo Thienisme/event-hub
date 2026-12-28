@@ -2,7 +2,7 @@
 const { setTimeout: wait } = require('node:timers/promises');
 const base = process.env.BASE_URL?.trim().replace(/\/+$/, '');
 const only = process.argv.slice(2);
-if (!base || only.length > 1 || (only.length && !/^--only=(?:[1-9]|1\d|2[0-3])(?:,(?:[1-9]|1\d|2[0-3]))*$/.test(only[0]))) {
+if (!base || only.length > 1 || (only.length && !/^--only=\d{1,2}(?:,\d{1,2})*$/.test(only[0]))) {
   console.error('Cách chạy: BASE_URL=http://localhost:5000/api node tests/eval-assistant.cjs [--only=1,2,15]');
   process.exit(1);
 }
@@ -49,6 +49,13 @@ const conversations = [
     ['thế tháng sau có gì', search(c => !c.past && c.from, 'Chưa chuyển sang sự kiện sắp tới')],
   ],
   [['trợ lý gì mà trả lời dở ẹc', ({ reply }) => reply.startsWith('Nghe hơi chán') ? '' : 'Chưa đáp lời chê']],
+  ...[
+    ['cho tôi gặp nhân viên tư vấn', 'lien-he'], ['liên hệ ban tổ chức đêm nhạc trịnh kiểu gì', 'lien-he-btc'],
+    ['thanh toán được bằng những cách nào', 'cach-thanh-toan'], ['tao trả tiền rồi mà ko thấy vé đâu', 'chua-co-ve'],
+    ['nâng lên vé vip được không', 'nang-hang'], ['bận mất rồi, bán lại vé ở đâu', 'ban-lai'], ['có xuất hoá đơn không', 'hoa-don'],
+  ].map(([message, id]) => [[message, ({ answers }) => answers?.some(a => a.id === id) ? '' : `Thiếu mục ${id}`]]),
+  [['đêm nhạc trịnh có cho trẻ em vào không', ({ reply, events }) =>
+    /^(Mô tả của ban tổ chức|Ban tổ chức chưa ghi)/.test(reply) && events?.length === 1 ? '' : 'Chưa tra mô tả đúng sự kiện']],
 ];
 
 async function main() {
