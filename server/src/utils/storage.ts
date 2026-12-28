@@ -3,7 +3,7 @@ import { mkdirSync } from 'fs';
 import { readFile, writeFile } from 'fs/promises';
 import path from 'path';
 import sharp from 'sharp';
-import { AppError } from './errors';
+import { AppError, logUnexpectedError } from './errors';
 import prisma from './prisma';
 
 /**
@@ -117,6 +117,9 @@ export const readStoredImage = async (name: string): Promise<{ mime: string; dat
   });
 };
 
+/** Tên bản thu nhỏ trong database. Dấu @ không lọt qua readStoredImage nên không gọi thẳng được. */
+const resizedName = (name: string, width: string) => `${name}@${width}`;
+
 /** Bề rộng được phép xin qua `?w=` (khớp IMAGE_WIDTHS ở client/src/utils/media.ts). */
 const IMAGE_WIDTHS = ['480', '1200'];
 const MAX_CACHED_IMAGES = 60;
@@ -124,7 +127,9 @@ const resizedImages = new Map<string, Promise<Buffer | null>>();
 
 /**
  * Ảnh thu nhỏ cho thẻ sự kiện và điện thoại. Chỉ nhận vài bề rộng cố định và giữ kết
- * quả trong RAM, để không ai bắt server encode ảnh liên tục. Trả null khi tên, bề rộng
+ * quả trong RAM, để không ai bắt server encode ảnh liên tục. Với STORAGE_DRIVER=db, kết
+ * quả còn được lưu cạnh ảnh gốc: CPU của Render free mất 1-2 giây cho một ảnh, làm lại
+ * sau mỗi lần deploy thì người xem đầu tiên phải chờ. Trả null khi tên, bề rộng
  * không hợp lệ hoặc không có ảnh: nơi gọi phục vụ ảnh gốc như bình thường.
  */
 export const readResizedImage = (name: string, width: unknown): Promise<Buffer | null> => {
@@ -135,18 +140,39 @@ export const readResizedImage = (name: string, width: unknown): Promise<Buffer |
   // Xoá rồi thêm lại để mục vừa dùng nằm cuối; khi đầy thì bỏ mục lâu không dùng nhất.
   resizedImages.delete(key);
   image ??= (async () => {
+    if (STORAGE_DRIVER === 'db') {
+      const stored = await prisma.storedFile.findUnique({ where: { name: resizedName(name, width) }, select: { data: true } });
+      if (stored) return stored.data;
+    }
     const original = STORAGE_DRIVER === 'db'
       ? (await readStoredImage(name))?.data
       : await readFile(path.join(UPLOAD_DIR, name)).catch(() => null);
     if (!original) return null;
-    return sharp(original, { limitInputPixels: 40_000_000 })
+    const resized = await sharp(original, { limitInputPixels: 40_000_000 })
       .resize({ width: Number(width), withoutEnlargement: true })
       .webp({ quality: 78 })
       .toBuffer();
+    if (STORAGE_DRIVER === 'db') {
+      // Không chờ và không làm hỏng lượt xem; hai lượt cùng tạo thì lượt sau được bỏ qua.
+      prisma.storedFile.createMany({
+        data: [{ name: resizedName(name, width), mime: 'image/webp', size: resized.length, data: resized }],
+        skipDuplicates: true,
+      }).catch((error) => logUnexpectedError('storeResizedImage', error));
+    }
+    return resized;
   })();
   resizedImages.set(key, image);
   if (resizedImages.size > MAX_CACHED_IMAGES) resizedImages.delete(resizedImages.keys().next().value!);
   const forget = () => { if (resizedImages.get(key) === image) resizedImages.delete(key); };
   image.then((data) => { if (!data) forget(); }, forget);
   return image;
+};
+
+/** Làm sẵn mọi cỡ ngay sau khi tải ảnh lên, lần lượt từng cỡ để không chiếm hết CPU. Không ném lỗi. */
+export const prepareResizedImages = async (url: string): Promise<void> => {
+  try {
+    for (const width of IMAGE_WIDTHS) await readResizedImage(path.basename(url), width);
+  } catch (error) {
+    logUnexpectedError('prepareResizedImages', error);
+  }
 };

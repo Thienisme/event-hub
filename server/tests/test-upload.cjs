@@ -249,6 +249,44 @@ async function testReencoding(organizer) {
   check('pixel bomb 64M pixel -> 400', bomb.status === 400, `nhận ${bomb.status}`);
 }
 
+/** Ảnh thu nhỏ lưu trong database: chạy thẳng storage.ts với driver db, không phụ thuộc driver của server. */
+async function testStoredResize() {
+  console.log(`\n${D}Lưu ảnh thu nhỏ trong database${X}`);
+  require('ts-node').register({ transpileOnly: true });
+  process.env.STORAGE_DRIVER = 'db';
+  const modulePath = require.resolve('../src/utils/storage.ts');
+  // Nạp lại module là mất bộ nhớ RAM, giống server khởi động lại.
+  const restart = () => { delete require.cache[modulePath]; return require(modulePath); };
+  const waitRow = async (name) => {
+    for (let i = 0; i < 50; i += 1) {
+      const row = await prisma.storedFile.findUnique({ where: { name } });
+      if (row) return row;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    return null;
+  };
+  const source = await sharp({ create: { width: 1600, height: 800, channels: 3, background: '#6699cc' } }).png().toBuffer();
+  const first = restart();
+  const name = path.basename(await first.saveImage(source));
+  uploadedFiles.push(name, `${name}@480`, `${name}@1200`);
+
+  await first.prepareResizedImages(`/uploads/${name}`);
+  const [small, large] = [await waitRow(`${name}@480`), await waitRow(`${name}@1200`)];
+  const widths = await Promise.all([small, large].map(async (row) => row && (await sharp(row.data).metadata()).width));
+  check('làm sẵn và lưu đủ hai cỡ', widths[0] === 480 && widths[1] === 1200, widths.join(', '));
+
+  // Bỏ ảnh gốc: sau khởi động lại chỉ trả được nếu đọc đúng bản đã lưu.
+  await prisma.storedFile.delete({ where: { name } });
+  const reread = await restart().readResizedImage(name, '480');
+  check('khởi động lại thì dùng bản đã lưu, không thu nhỏ lại', Boolean(reread && small && Buffer.from(reread).equals(small.data)));
+  check('không gọi thẳng được tên bản thu nhỏ', (await first.readStoredImage(`${name}@480`)) === null);
+
+  const other = path.basename(await first.saveImage(source));
+  uploadedFiles.push(other, `${other}@480`);
+  const both = await Promise.all([restart(), restart()].map((storage) => storage.readResizedImage(other, '480')));
+  check('hai instance cùng tạo một ảnh -> cả hai trả được, lưu một bản', both.every(Boolean) && Boolean(await waitRow(`${other}@480`)));
+}
+
 async function testBannerUrl(organizer, uploadedUrl) {
   console.log(`\n${D}bannerUrl của sự kiện${X}`);
   if (uploadedUrl) {
@@ -282,7 +320,7 @@ async function cleanup() {
   await prisma.organization.deleteMany({ where: { id: { in: [...organizationIds] } } });
   await prisma.user.deleteMany({ where: { id: { in: users } } }).catch(() => {});
   // Dọn cả hai nơi để cùng bộ test dùng được với mọi driver.
-  await prisma.storedFile.deleteMany({ where: { name: { in: uploadedFiles } } });
+  await prisma.storedFile.deleteMany({ where: { OR: uploadedFiles.map((name) => ({ name: { startsWith: name } })) } });
   for (const name of uploadedFiles) fs.rmSync(path.join(UPLOAD_DIR, name), { force: true });
 }
 
@@ -298,6 +336,7 @@ async function main() {
   // Toàn bộ kịch bản tối đa 36 request HTTP, kể cả tải lại ảnh.
   await testReencoding(organizer);
   await testBannerUrl(organizer, url);
+  await testStoredResize();
 
   await cleanup();
   await prisma.$disconnect();

@@ -248,7 +248,7 @@ Khi bật `DEMO_LOGIN_ENABLED=true`, tài khoản `@eventhub.demo` bị che emai
 ### Tải ảnh
 
 - `POST /api/uploads` (ORGANIZER/ADMIN, field `file`) nhận diện ảnh bằng **magic bytes**, encode lại bằng sharp thành WEBP, bỏ metadata, giới hạn 40 triệu pixel và thu nhỏ tối đa 1920×1920. Trả về đường dẫn **tương đối** `/uploads/<uuid>.webp`; client ghép origin qua `resolveMediaUrl`. Không lưu host vào database.
-- `/uploads/<uuid>.webp?w=480|1200` trả ảnh thu nhỏ (giữ trong RAM, tối đa 60 ảnh); bề rộng khác trả ảnh gốc. Thêm cỡ thì sửa `IMAGE_WIDTHS` ở cả `server/src/utils/storage.ts` và `client/src/utils/media.ts`.
+- `/uploads/<uuid>.webp?w=480|1200` trả ảnh thu nhỏ (giữ trong RAM, tối đa 60 ảnh; `STORAGE_DRIVER=db` còn lưu vào `stored_files` với tên `<uuid>.webp@480` để không phải làm lại sau deploy); bề rộng khác trả ảnh gốc. Thêm cỡ thì sửa `IMAGE_WIDTHS` ở cả `server/src/utils/storage.ts` và `client/src/utils/media.ts`.
 - `STORAGE_DRIVER=disk` (mặc định) ghi vào `UPLOAD_DIR`; `STORAGE_DRIVER=db` lưu ảnh trong database (dùng trên Render vì ổ đĩa không bền).
 - Đổi giới hạn 5MB thì sửa cả `MAX_IMAGE_BYTES` và `MAX_BANNER_BYTES` ở client.
 

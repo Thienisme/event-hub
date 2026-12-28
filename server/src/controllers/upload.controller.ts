@@ -3,7 +3,7 @@ import multer from 'multer';
 import prisma from '../utils/prisma';
 import { rolesWithPermission } from '../utils/orgPermissions';
 import { AppError, handleControllerError, logUnexpectedError } from '../utils/errors';
-import { MAX_IMAGE_BYTES, saveImage } from '../utils/storage';
+import { MAX_IMAGE_BYTES, prepareResizedImages, saveImage } from '../utils/storage';
 
 export const checkEventUploadPermission = async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -71,6 +71,7 @@ export const uploadImage = async (req: Request, res: Response) => {
     }
 
     const url = await saveImage(req.file.buffer);
+    void prepareResizedImages(url);
     return res.status(201).json({ message: 'Tải ảnh lên thành công!', url });
   } catch (error) {
     return handleControllerError(res, 'uploadImage', error);
