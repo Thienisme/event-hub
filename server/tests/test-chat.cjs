@@ -138,6 +138,15 @@ async function geminiTests() {
         error => error.statusCode === 422 && error.details.code === 'ASSISTANT_REJECTED');
       assert.equal(logs.length, 0);
     });
+    await check('Gemini lỗi tạm thời thì thử lại và trả lời bình thường', async () => {
+      for (const failure of [async () => new Response('{}', { status: 503 }), async () => { throw new TypeError('fetch failed'); }]) {
+        let calls = 0;
+        global.fetch = async () => (++calls === 1 ? failure() : reply(result));
+        assert.equal((await understandQuestion('nhạc ở Huế', null)).kind, 'search');
+        assert.equal(calls, 2);
+      }
+      assert.equal(logs.length, 0);
+    });
     await check('Gemini hết lượt, trả sai hoặc mất mạng đều thành 503, không lộ câu hỏi', async () => {
       const failures = [
         async () => new Response('{}', { status: 429 }),
@@ -147,9 +156,13 @@ async function geminiTests() {
         async () => new Response('{}'),
         async () => { throw new TypeError('fetch failed'); },
       ];
-      for (const failure of failures) {
-        global.fetch = failure;
+      // Chỉ lỗi 5xx và rớt mạng được gọi lại, đúng một lần.
+      const expectedCalls = [1, 2, 1, 1, 1, 2];
+      for (const [index, failure] of failures.entries()) {
+        let calls = 0;
+        global.fetch = () => { calls++; return failure(); };
         await assert.rejects(understandQuestion('câu hỏi bí mật', null), unavailable);
+        assert.equal(calls, expectedCalls[index]);
       }
       assert.equal(logs.length, failures.length);
       assert.ok(logs.every(line => !line.includes('bí mật') && !line.includes('khoa-gia')));

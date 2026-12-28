@@ -138,23 +138,39 @@ const readOutputText = (body: any): string =>
     .map((part: any) => part.text)
     .join('');
 
+const RETRY_DELAY_MS = 500;
+
+/** Gọi Gemini, thử lại một lần khi lỗi máy chủ (5xx) hoặc rớt mạng. Không thử lại 429 vì chỉ tốn thêm lượt. */
+async function callGemini(body: string): Promise<globalThis.Response> {
+  // Client chờ tối đa 10 giây, nên cả hai lần gọi dùng chung hạn 8 giây.
+  const signal = AbortSignal.timeout(8_000);
+  const send = () => fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Api-Revision': '2026-05-20', 'x-goog-api-key': geminiApiKey() },
+    body,
+    signal,
+  });
+  try {
+    const response = await send();
+    if (response.status < 500) return response;
+  } catch (error) {
+    if (signal.aborted) throw error;
+  }
+  await new Promise(resolve => setTimeout(resolve, RETRY_DELAY_MS));
+  return send();
+}
+
 async function askGemini(message: string, previous: SearchCriteria | null, today: string): Promise<Understanding> {
   try {
-    const response = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Api-Revision': '2026-05-20', 'x-goog-api-key': geminiApiKey() },
-      body: JSON.stringify({
-        model: geminiModel(),
-        // Mặc định Google lưu lại câu hỏi; ở đây không cần nên tắt.
-        store: false,
-        system_instruction: INSTRUCTIONS,
-        input: buildInput(message, previous, today),
-        generation_config: { thinking_level: 'minimal', max_output_tokens: 1024 },
-        response_format: { type: 'text', mime_type: 'application/json', schema: RESULT_JSON_SCHEMA },
-      }),
-      // Client chờ tối đa 10 giây.
-      signal: AbortSignal.timeout(8_000),
-    });
+    const response = await callGemini(JSON.stringify({
+      model: geminiModel(),
+      // Mặc định Google lưu lại câu hỏi; ở đây không cần nên tắt.
+      store: false,
+      system_instruction: INSTRUCTIONS,
+      input: buildInput(message, previous, today),
+      generation_config: { thinking_level: 'minimal', max_output_tokens: 1024 },
+      response_format: { type: 'text', mime_type: 'application/json', schema: RESULT_JSON_SCHEMA },
+    }));
     if (!response.ok) {
       const code = (await response.json().catch(() => null))?.error?.code;
       // Bộ lọc của Google đôi khi chặn nhầm câu vô hại (vd "dẫn con nít đi chơi"): mời hỏi lại, không báo hết lượt.
