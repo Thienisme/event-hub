@@ -164,6 +164,16 @@ async function unitTests() {
     for (const text of ['có sự kiện nào không', 'xem tất cả sự kiện sắp tới', 'sự kiện ở Huế', 'sự kiện nào hot nhất']) assert.equal(read(text).unsure, undefined, text);
     for (const text of ['sự kiện có bãi đỗ xe', 'sự kiện nào hợp với người già']) assert.equal(read(text).unsure, true, text);
   });
+  await check('tiếc sự kiện đã qua, khen, chê thì đáp đúng ý', () => {
+    const past = criteriaSchema.parse({ past: true });
+    const kind = (text, previous = past) => understandByKeywords(text, '2026-12-28', previous).kind;
+    for (const text of ['ôi tiếc vl đúng các sự kiện tao thích', 'bao giờ tổ chức lại', 'có cái nào tương tự sắp tới không']) assert.equal(kind(text), 'again', text);
+    assert.notEqual(kind('sự kiện có tiệc tối'), 'again');
+    assert.notEqual(kind('ôi tiếc quá các sự kiện', null), 'again');
+    for (const text of ['chán thế', 'ôi buồn quá', 'tệ vl']) assert.match(smallTalkReply(text) ?? '', /^Nghe hơi chán/, text);
+    for (const text of ['hay quá', 'tuyệt vời', 'xịn đấy']) assert.match(smallTalkReply(text) ?? '', /^Vui quá/, text);
+    for (const text of ['có gì hay', 'buồn quá có gì chơi không', 'tiếc quá']) assert.equal(smallTalkReply(text), null, text);
+  });
   await check('hỏi trợ lý là ai, giúp được gì thì tự giới thiệu', () => {
     for (const text of ['bạn là ai', 'Bạn là ai vậy?', 'em tên gì', 'bạn là robot à', 'bạn giúp gì cho tôi', 'bạn giúp gì được cho tôi', 'bạn có thể làm gì', 'xin chào, bạn là ai'])
       assert.match(smallTalkReply(text) ?? '', /^Mình là trợ lý tự động/, text);
@@ -320,9 +330,9 @@ async function quotaTests() {
     return gemini();
   };
   const found = { intent: 'search', categories: ['THEATER'], keywords: [], location: 'Cần Thơ', from: null, to: null, minPrice: null, maxPrice: null, sort: 'soonest' };
-  const send = async message => {
+  const send = async (message, previous = null) => {
     const res = await saved.fetch(`http://127.0.0.1:${server.address().port}/chat`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message, previous: null }),
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message, previous }),
     });
     return { status: res.status, body: await res.json() };
   };
@@ -373,6 +383,33 @@ async function quotaTests() {
       assert.match(ended.reply, /đã kết thúc lúc/);
       assert.deepEqual(ended.events.map(row => row.id), [recent.id]);
       assert.match((await answer(`giới thiệu ${stamp}`, { kind: 'about' })).reply, /^Mình là trợ lý tự động/);
+      assert.equal(calls, 0);
+    });
+    await check('tiếc sự kiện đã qua thì gợi ý lần mở lại, không có thì cùng loại', async () => {
+      const title = `Kịch lỡ ${stamp}`;
+      const make = (days, extra = {}) => prisma.event.create({ data: {
+        slug: `chat-${randomUUID()}`, title, location: `Rạp ${stamp}, Vinh`, category: 'THEATER', organizerId: user.id, organizationId,
+        startTime: new Date(Date.now() + days * 86400000), endTime: new Date(Date.now() + days * 86400000 + 3600000), ...extra,
+      } });
+      await make(-3);
+      await make(5, { title: `Kịch khác ${stamp}` });
+      const previous = criteriaSchema.parse({ location: `Rạp ${stamp}`, past: true });
+      const say = async message => {
+        const key = answerKey(message, previous);
+        await rememberAnswer(key, { kind: 'again' });
+        const { body } = await send(message, previous);
+        await cacheClient.del(key);
+        return body;
+      };
+      const none = await say('ôi tiếc quá');
+      assert.equal(none.reply, 'Tiếc quá! Các sự kiện đó chưa có lịch mở lại. Sắp tới có sự kiện cùng loại:');
+      assert.ok(none.total >= 1 && none.events.every(event => event.category === 'THEATER'));
+      await make(6, { isSandbox: true });
+      await make(6, { cancelledAt: new Date() });
+      assert.match((await say('bao giờ tổ chức lại')).reply, /^Các sự kiện đó chưa có lịch/);
+      const back = await make(8);
+      const again = await say('bao giờ tổ chức lại');
+      assert.deepEqual([again.reply, again.events.map(event => event.id), again.criteria], ['Có 1 sự kiện đã qua sắp mở lại:', [back.id], null]);
       assert.equal(calls, 0);
     });
     await check('tên không có thì gợi ý sự kiện cùng loại', async () => {
