@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
-import { ArrowUp, ArrowUpRight, MessageCircle, RotateCcw, X } from '@lucide/vue';
+import { ArrowRight, ArrowUp, ArrowUpRight, ChevronDown, MessageCircle, RotateCcw, X } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import ChatEventTicket from './ChatEventTicket.vue';
 import { useChatStore, type ChatFilter } from '@/stores/chat';
@@ -29,6 +29,7 @@ const draft = ref('');
 const log = ref<HTMLElement | null>(null);
 const form = ref<HTMLFormElement | null>(null);
 const trigger = ref<HTMLButtonElement | null>(null);
+const panel = ref<HTMLElement | null>(null);
 
 const followUps = computed(() => {
   const answer = chat.messages.at(-1);
@@ -50,13 +51,35 @@ const savedTime = computed(() => chat.restored && new Date(chat.restored.savedAt
   hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'numeric',
 }));
 const visible = computed(() => chat.enabled && PAGES.has(String(route.name)));
-onMounted(chat.loadStatus);
+const canSend = computed(() => !chat.busy && draft.value.trim().length >= 2);
 
-const focusInput = () => form.value?.querySelector('input')?.focus();
+// Điện thoại: khung phủ kín màn hình, nên khoá cuộn trang phía sau.
+const phoneQuery = window.matchMedia('(max-width: 639px)');
+const phone = ref(phoneQuery.matches);
+const updatePhone = () => { phone.value = phoneQuery.matches; };
+const lockScroll = (locked: boolean) => { document.documentElement.style.overflow = locked ? 'hidden' : ''; };
+watch(() => phone.value && open.value && visible.value, lockScroll);
+onMounted(() => { phoneQuery.addEventListener('change', updatePhone); chat.loadStatus(); });
+onBeforeUnmount(() => { phoneQuery.removeEventListener('change', updatePhone); lockScroll(false); });
+
+// Trên điện thoại, đặt con trỏ vào ô nhập sẽ bật bàn phím che nội dung: chỉ khi khách tự chạm vào.
+function focusPanel() {
+  if (phone.value) panel.value?.focus({ preventScroll: true });
+  else form.value?.querySelector('input')?.focus();
+}
+/** Khung phủ kín thì phím Tab không được chạy ra trang bị che phía sau. */
+function keepFocus(event: KeyboardEvent) {
+  if (!phone.value) return;
+  const items = [...panel.value?.querySelectorAll<HTMLElement>('a[href], button:not(:disabled), input, [tabindex="0"]') ?? []];
+  const active = document.activeElement;
+  if (active !== (event.shiftKey ? items[0] : items.at(-1)) && !(event.shiftKey && active === panel.value)) return;
+  event.preventDefault();
+  (event.shiftKey ? items.at(-1) : items[0])?.focus();
+}
 async function openPanel() {
   open.value = true;
   await nextTick();
-  focusInput();
+  focusPanel();
   scrollToLatest();
 }
 async function closePanel() {
@@ -64,9 +87,9 @@ async function closePanel() {
   await nextTick();
   trigger.value?.focus();
 }
-// Mở một sự kiện trên điện thoại thì khung chat che hết trang, nên tự thu lại.
+// Mở một sự kiện trên điện thoại thì khung che hết trang, nên tự thu lại.
 watch(() => route.fullPath, () => {
-  if (window.matchMedia('(max-width: 639px)').matches) open.value = false;
+  if (phone.value) open.value = false;
 });
 
 // Cuộn tới đầu câu trả lời mới để đọc từ trên xuống, không nhảy xuống cuối danh sách.
@@ -82,18 +105,18 @@ async function send(text: string) {
   draft.value = '';
   await chat.ask(question);
   await nextTick();
-  if (open.value) focusInput();
+  if (open.value) focusPanel();
 }
 async function removeFilter(filter: ChatFilter) {
   if (chat.busy) return;
   await chat.removeFilter(filter);
   await nextTick();
-  // Nút vừa bấm đã mất, đưa focus về khung hội thoại; không mở bàn phím điện thoại như khi focus ô nhập.
-  if (open.value) log.value?.focus({ preventScroll: true });
+  // Nút vừa bấm đã mất, đưa focus về khung chat.
+  if (open.value) panel.value?.focus({ preventScroll: true });
 }
 function restart() {
   chat.reset();
-  focusInput();
+  focusPanel();
 }
 </script>
 
@@ -115,49 +138,46 @@ function restart() {
 
     <section
       v-else
+      ref="panel"
       role="dialog"
+      tabindex="-1"
+      :aria-modal="phone || undefined"
       aria-labelledby="chat-title"
-      class="fixed inset-x-0 bottom-0 z-40 flex h-[min(42rem,92dvh)] flex-col overflow-hidden rounded-t-lg border border-border bg-background text-foreground shadow-xl duration-200 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-4 sm:inset-x-auto sm:bottom-4 sm:right-4 sm:h-[min(42rem,calc(100dvh-2rem))] sm:w-[26rem] sm:rounded-lg"
+      class="fixed inset-0 z-50 flex h-dvh flex-col overflow-hidden border-border bg-background text-foreground outline-none duration-200 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-4 sm:inset-auto sm:bottom-4 sm:right-4 sm:z-40 sm:h-[min(40rem,calc(100dvh-2rem))] sm:w-[25rem] sm:rounded-lg sm:border sm:shadow-xl"
       @keydown.esc.stop="closePanel"
+      @keydown.tab="keepFocus"
     >
-      <!-- Đầu khung là cuống vé: đường xé đứt nét và hai khấc ở mép. -->
-      <header class="relative flex items-center justify-between gap-2 border-b-2 border-dashed border-border bg-surface py-3 pl-5 pr-3">
+      <header class="flex shrink-0 items-center justify-between gap-2 border-b border-border py-2 pl-5 pr-3 sm:pl-4 sm:pr-2">
         <div class="min-w-0">
-          <h2 id="chat-title" class="text-xl font-extrabold leading-tight">Trợ lý EventHub</h2>
-          <p class="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <span class="size-2 shrink-0 rounded-full" :class="chat.mock ? 'bg-warning' : 'bg-success'" aria-hidden="true" />
-            {{ chat.mock ? 'Bản thử, chỉ hiểu câu đơn giản' : 'Tìm sự kiện và giải đáp về vé' }}
-          </p>
+          <h2 id="chat-title" class="text-lg font-extrabold leading-tight">Trợ lý EventHub</h2>
+          <p v-if="chat.mock" class="text-xs text-muted-foreground">Bản thử, chỉ hiểu câu đơn giản</p>
         </div>
         <div class="flex shrink-0 items-center">
           <Button v-if="chat.messages.length" variant="ghost" size="icon-lg" aria-label="Hỏi lại từ đầu" title="Hỏi lại từ đầu" :disabled="chat.busy" @click="restart"><RotateCcw aria-hidden="true" /></Button>
-          <Button variant="ghost" size="icon-lg" aria-label="Đóng trợ lý" title="Đóng" @click="closePanel"><X aria-hidden="true" /></Button>
+          <Button variant="ghost" size="icon-lg" aria-label="Thu nhỏ trợ lý" title="Thu nhỏ" @click="closePanel"><ChevronDown class="size-5" aria-hidden="true" /></Button>
         </div>
-        <span class="absolute -bottom-2 -left-2 size-4 rounded-full border border-border bg-surface" aria-hidden="true" />
-        <span class="absolute -bottom-2 -right-2 size-4 rounded-full border border-border bg-surface" aria-hidden="true" />
       </header>
 
       <div ref="log" role="log" aria-label="Hội thoại" :aria-busy="chat.busy" tabindex="0" class="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-5 py-5 text-[0.9375rem] leading-6 [scrollbar-width:thin] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
-        <div v-if="!chat.messages.length" class="flex min-h-full flex-col justify-between gap-6">
-          <div>
-            <p class="text-4xl font-extrabold leading-[0.95] tracking-tight [font-stretch:75%]">Bạn muốn<br>đi đâu chơi?</p>
-            <p class="mt-3 text-muted-foreground">Nói nơi, ngày hoặc mức giá. Hỏi về vé và thanh toán cũng được.</p>
-          </div>
-          <div class="space-y-5">
-            <ul class="grid grid-cols-2 gap-2" aria-label="Tìm theo loại sự kiện">
-              <li v-for="topic in TOPICS" :key="topic.category" :data-tone="topic.category">
-                <button type="button" class="flex h-14 w-full items-end rounded-sm bg-tone px-3 pb-2 text-left text-lg font-extrabold leading-none text-tone-foreground transition-transform duration-200 [font-stretch:80%] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-safe:hover:-translate-y-0.5" @click="send(topic.question)">{{ topic.label }}</button>
-              </li>
-            </ul>
-            <ul class="divide-y divide-border border-y border-border" aria-label="Câu hỏi gợi ý">
-              <li v-for="suggestion in SUGGESTIONS" :key="suggestion">
-                <button type="button" class="group flex min-h-11 w-full items-center justify-between gap-3 text-left font-medium focus-visible:outline-2 focus-visible:outline-ring" @click="send(suggestion)">
-                  <span class="underline-offset-4 group-hover:underline">{{ suggestion }}</span>
-                  <ArrowUpRight class="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground" aria-hidden="true" />
-                </button>
-              </li>
-            </ul>
-          </div>
+        <div v-if="!chat.messages.length">
+          <p class="text-3xl font-extrabold leading-tight tracking-tight [font-stretch:80%]">Bạn muốn đi đâu chơi?</p>
+          <p class="mt-2 text-muted-foreground">Nói nơi, ngày hoặc mức giá. Hỏi về vé và thanh toán cũng được.</p>
+          <ul class="mt-5 grid grid-cols-2 gap-2" aria-label="Tìm theo loại sự kiện">
+            <li v-for="topic in TOPICS" :key="topic.category" :data-tone="topic.category">
+              <Button variant="outline" class="h-11 w-full justify-start gap-2.5 rounded-full px-4" @click="send(topic.question)">
+                <span class="size-2.5 rounded-full bg-tone" aria-hidden="true" />{{ topic.label }}
+              </Button>
+            </li>
+          </ul>
+          <p id="chat-suggestions" class="mt-7 text-sm text-muted-foreground">Thử hỏi</p>
+          <ul class="mt-2 divide-y divide-border border-y border-border" aria-labelledby="chat-suggestions">
+            <li v-for="suggestion in SUGGESTIONS" :key="suggestion">
+              <button type="button" class="group flex min-h-12 w-full items-center justify-between gap-3 text-left font-medium focus-visible:outline-2 focus-visible:outline-ring" @click="send(suggestion)">
+                <span class="underline-offset-4 group-hover:underline">{{ suggestion }}</span>
+                <ArrowRight class="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground" aria-hidden="true" />
+              </button>
+            </li>
+          </ul>
         </div>
 
         <template v-for="message in chat.messages" :key="message.id">
@@ -170,7 +190,7 @@ function restart() {
               <span class="sr-only">Bạn: </span>{{ message.text }}
             </p>
             <template v-else>
-              <div v-if="message.text || message.summary" class="w-fit max-w-[92%] rounded-xl rounded-bl-none bg-muted px-3.5 py-2">
+              <div v-if="message.text || message.summary">
                 <p v-if="message.text" class="whitespace-pre-line break-words"><span class="sr-only">Trợ lý: </span>{{ message.text }}</p>
                 <p v-if="message.summary && !(message.id === currentSearch && message.filters?.length)" class="break-words text-xs leading-5 text-muted-foreground">Đang tìm: {{ message.summary }}</p>
               </div>
@@ -181,7 +201,7 @@ function restart() {
                   </Button>
                 </li>
               </ul>
-              <div v-for="answer in message.answers" :key="answer.id" class="max-w-[92%] rounded-xl rounded-bl-none bg-muted px-3.5 py-3">
+              <div v-for="answer in message.answers" :key="answer.id">
                 <p class="break-words font-bold leading-5">{{ answer.question }}</p>
                 <p class="mt-1.5 break-words">{{ answer.answer }}</p>
                 <router-link :to="`/faq#${answer.id}`" class="mt-1.5 inline-flex items-center gap-1 py-1 text-sm font-medium underline underline-offset-4">Xem trong Câu hỏi thường gặp<ArrowUpRight class="size-4" aria-hidden="true" /></router-link>
@@ -202,20 +222,20 @@ function restart() {
           </li>
         </ul>
 
-        <div v-if="chat.busy" data-message class="flex w-fit items-center gap-1.5 rounded-xl rounded-bl-none bg-muted px-4 py-3.5">
+        <div v-if="chat.busy" data-message class="flex w-fit items-center gap-1.5 py-2">
           <span class="sr-only">Đang tìm…</span>
           <span v-for="dot in 3" :key="dot" class="size-2 rounded-full bg-muted-foreground motion-safe:animate-bounce" :style="{ animationDelay: `${(dot - 1) * 150}ms` }" aria-hidden="true" />
         </div>
       </div>
 
-      <form ref="form" class="px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2" @submit.prevent="send(draft)">
-        <div class="flex items-center gap-2 rounded-lg border border-input bg-surface p-1.5 pl-3.5 transition-colors focus-within:border-ring">
+      <form ref="form" class="shrink-0 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2" @submit.prevent="send(draft)">
+        <div class="flex items-center gap-2 rounded-lg border border-transparent bg-muted p-1 pl-3.5 transition-colors focus-within:border-muted-foreground">
           <!-- text-base: iOS tự phóng to trang khi ô nhập có chữ dưới 16px. -->
-          <input v-model="draft" maxlength="300" autocomplete="off" enterkeyhint="send" aria-label="Câu hỏi cho trợ lý" placeholder="Workshop ở Hà Nội tháng sau…" class="h-10 min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground" />
-          <Button type="submit" size="icon-lg" class="size-10" aria-label="Gửi câu hỏi" :disabled="chat.busy || draft.trim().length < 2"><ArrowUp class="size-5" aria-hidden="true" /></Button>
+          <input v-model="draft" maxlength="300" autocomplete="off" enterkeyhint="send" aria-label="Câu hỏi cho trợ lý" placeholder="Hỏi về sự kiện, vé…" class="h-10 min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground" />
+          <Button type="submit" size="icon-lg" :variant="canSend ? 'default' : 'ghost'" aria-label="Gửi câu hỏi" :disabled="!canSend"><ArrowUp class="size-5" aria-hidden="true" /></Button>
         </div>
         <p v-if="!chat.mock" class="mt-2 text-center text-xs leading-5 text-muted-foreground">
-          Câu hỏi được gửi tới Google AI, đừng nhập thông tin cá nhân. <router-link to="/privacy#tro-ly" class="underline underline-offset-2">Chi tiết</router-link>
+          Google AI xử lý. Đừng nhập thông tin cá nhân. <router-link to="/privacy#tro-ly" class="underline underline-offset-2">Chi tiết</router-link>
         </p>
       </form>
     </section>

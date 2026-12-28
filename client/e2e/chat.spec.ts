@@ -64,7 +64,7 @@ test('tải lại trang vẫn còn đoạn chat, hỏi lại từ đầu hoặc 
   await otherTab.getByRole('button', { name: 'Hỏi trợ lý' }).click();
   await expect(otherTab.getByText('Khi ban tổ chức huỷ sự kiện')).toBeVisible();
 
-  await panel.getByRole('button', { name: 'Đóng trợ lý' }).click();
+  await panel.getByRole('button', { name: 'Thu nhỏ trợ lý' }).click();
   await page.getByRole('button', { name: 'Mở menu tài khoản', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Đăng xuất' }).click();
   await expect(page.getByRole('button', { name: 'Mở menu tài khoản', exact: true })).toBeHidden();
@@ -110,5 +110,28 @@ test('chào trợ lý thì được chào lại kèm câu gợi ý', async ({ pa
   await panel.getByLabel('Câu hỏi cho trợ lý').press('Enter');
   await expect(panel.getByText('Chào bạn! Mình giúp bạn')).toBeVisible();
   await panel.getByRole('list', { name: 'Hỏi tiếp' }).getByRole('button', { name: 'Có được hoàn tiền không?' }).click();
+  await expect(panel.getByText('Khi ban tổ chức huỷ sự kiện')).toBeVisible();
+});
+
+test('điện thoại: khung phủ kín, không tự bật bàn phím, thu nhỏ vẫn giữ đoạn chat', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Hỏi trợ lý' }).click();
+  const panel = page.getByRole('dialog', { name: 'Trợ lý EventHub' });
+  const input = panel.getByLabel('Câu hỏi cho trợ lý');
+  await expect.poll(() => panel.boundingBox()).toEqual({ x: 0, y: 0, width: 360, height: 640 });
+  await expect(input).not.toBeFocused();
+  await expect(page.locator('html')).toHaveCSS('overflow', 'hidden');
+  await panel.getByRole('button', { name: 'Có được hoàn tiền không?' }).click();
+  await expect(panel.getByText('Khi ban tổ chức huỷ sự kiện')).toBeVisible();
+  await expect(input).not.toBeFocused();
+  // Tab từ phần tử cuối quay về đầu khung, không chạy ra trang phía sau.
+  await panel.getByRole('button', { name: 'Hỏi lại từ đầu' }).focus();
+  await page.keyboard.press('Shift+Tab');
+  expect(await panel.evaluate(element => element.contains(document.activeElement))).toBe(true);
+  await panel.getByRole('button', { name: 'Thu nhỏ trợ lý' }).click();
+  await expect(panel).toBeHidden();
+  await expect(page.locator('html')).not.toHaveCSS('overflow', 'hidden');
+  await page.getByRole('button', { name: 'Hỏi trợ lý' }).click();
   await expect(panel.getByText('Khi ban tổ chức huỷ sự kiện')).toBeVisible();
 });
