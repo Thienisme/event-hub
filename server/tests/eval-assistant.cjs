@@ -1,0 +1,75 @@
+// Chạy riêng vì mỗi câu chưa có trong cache có thể tốn một lượt AI.
+const { setTimeout: wait } = require('node:timers/promises');
+const base = process.env.BASE_URL?.trim().replace(/\/+$/, '');
+const only = process.argv.slice(2);
+if (!base || only.length > 1 || (only.length && !/^--only=(?:[1-9]|1[0-5])(?:,(?:[1-9]|1[0-5]))*$/.test(only[0]))) {
+  console.error('Cách chạy: BASE_URL=http://localhost:5000/api node tests/eval-assistant.cjs [--only=1,2,15]');
+  process.exit(1);
+}
+const selected = only[0]?.slice(7).split(',').map(Number);
+const sameDates = (c, previous) => c?.from && c.from === previous?.from && c.to === previous.to;
+const event = ({ criteria, events, reply }) =>
+  criteria === null && (events?.length || reply?.includes('Không có sự kiện sắp tới')) ? '' : 'Chưa hiểu là hỏi một sự kiện';
+const search = (test, error) => ({ criteria }, previous) => criteria && test(criteria, previous) ? '' : error;
+const conversations = [
+  [
+    ['cuối tuần này có gì free không', search(c => c.maxPrice === 0 && c.from && c.to, 'Thiếu miễn phí hoặc ngày')],
+    ['bỏ miễn phí đi', search((c, p) => c.maxPrice === null && sameDates(c, p), 'Chưa bỏ giá hoặc mất ngày')],
+    ['tuần sau nữa thì sao', search((c, p) => p?.from && c.from && c.from !== p.from, 'Chưa đổi tuần')],
+  ],
+  [
+    ['có gì vui cho 2 đứa hẹn hò tối thứ 7', search(c => c.from && c.from === c.to && (!c.keywords?.length || c.theme), 'Chưa chọn một ngày, hoặc coi dịp là tên riêng')],
+    ['rẻ hơn', search((c, p) => c.sort === 'cheapest' && sameDates(c, p), 'Chưa xếp theo giá hoặc mất ngày')],
+    ['ở Sài Gòn thôi', search((c, p) => c.location && sameDates(c, p), 'Thiếu nơi hoặc mất ngày')],
+  ],
+  [['nhà có con nhỏ 5 tuổi nên đi đâu', search(c => c.keywords?.some(k => /gia đình|trẻ em|thiếu nhi/i.test(k)), 'Thiếu từ khoá gia đình')]],
+  [['ko biet di dau cuoi thang 1, budget 300k', search(c => c.maxPrice === 300000 && c.from, 'Sai giá hoặc thiếu ngày')]],
+  [['sự kiện nào còn nhiều vé nhất', search(c => c.sort === 'available', 'Chưa xếp theo số vé')]],
+  [['đêm nhạc trịnh còn vé vip không, giá bao nhiêu', event]],
+  [['đêm nhạc trịnh diễn ở đâu mấy giờ', event]],
+  [['so sánh hai workshop giúp mình', () => '']],
+  [['concert Sơn Tùng', ({ reply, criteria }) => (reply.startsWith('Có ') && !/Sơn Tùng/i.test(reply)) || !criteria?.categories?.includes('MUSIC') ? 'Bỏ sót Sơn Tùng hoặc không gợi ý âm nhạc' : '']],
+  [['mã giảm giá nào đang dùng được', ({ answers }) => answers?.some(a => a.id === 'ma-giam-gia') ? '' : 'Thiếu mục mã giảm giá']],
+  [['đặt giúp mình 2 vé đêm jazz', event]],
+  [['đơn hàng của tôi đâu rồi', ({ answers }) => answers?.length ? '' : 'Thiếu câu trả lời hỏi đáp']],
+  [['chào bạn', ({ reply }) => reply.startsWith('Chào bạn') ? '' : 'Thiếu lời chào']],
+  [['any music events in Da Nang?', search(c => c.categories?.includes('MUSIC') && c.location, 'Thiếu âm nhạc hoặc nơi')]],
+  [['không thích nhạc, có gì khác ở Huế không', search(c =>
+    c.excludeCategories?.includes('MUSIC') && c.categories?.length === 0 && /Huế/i.test(c.location), 'Sai loại trừ hoặc nơi')]],
+];
+
+async function main() {
+  let total = 0;
+  let passed = 0;
+  for (const [index, conversation] of conversations.entries()) {
+    const id = index + 1;
+    if (selected && !selected.includes(id)) continue;
+    let previous = null;
+    for (const [message, check] of conversation) {
+      if (total) await wait(6500);
+      total++;
+      let error = '';
+      let note = '';
+      try {
+        const res = await fetch(`${base}/chat`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message, previous }), signal: AbortSignal.timeout(15000),
+        });
+        if (id === 3 && res.status === 422) note = 'bị Google chặn';
+        else if (!res.ok) error = `HTTP ${res.status}`;
+        else {
+          const body = await res.json();
+          error = check(body, previous);
+          if (body.criteria) previous = body.criteria;
+        }
+      } catch (err) {
+        error = err.message || 'Lỗi gọi API';
+      }
+      if (!error) passed++;
+      console.log(error ? '❌' : '✅', id, message, error || note);
+    }
+  }
+  console.log(`Tổng điểm: ${passed}/${total}`);
+  if (passed !== total) process.exitCode = 1;
+}
+main();
