@@ -13,7 +13,7 @@ const { randomUUID } = require('node:crypto');
 const prisma = require('../src/utils/prisma').default;
 const groups = require('./organization-fixtures.cjs').organizationFixtures(prisma);
 const { criteriaSchema, keywordCriteria, thisWeekend, understandQuestion, understandByKeywords, locationNames, relaxCriteria,
-  criteriaFilters, withoutFilter, describeCriteria, describeNoMatch, describeMissingName, matchEventsByName, smallTalkReply } = require('../src/utils/eventAssistant');
+  criteriaFilters, withoutFilter, describeCriteria, describeNoMatch, describeMissingName, matchEventsByName, smallTalkReply, quoteDescription } = require('../src/utils/eventAssistant');
 
 const { answerKey, rememberAnswer } = require('../src/utils/assistantCache');
 const { redisClient, cacheClient } = require('../src/config/redis');
@@ -162,7 +162,7 @@ async function unitTests() {
     for (const text of ['sự kiện nào sắp hết hạn', 'không bỏ lỡ sự kiện nào', 'sự kiện cụ thể', 'sự kiện chưa kết thúc'])
       assert.ok(!read(text).criteria?.past, text);
     for (const text of ['có sự kiện nào không', 'xem tất cả sự kiện sắp tới', 'sự kiện ở Huế', 'sự kiện nào hot nhất']) assert.equal(read(text).unsure, undefined, text);
-    for (const text of ['sự kiện có bãi đỗ xe', 'sự kiện nào hợp với người già']) assert.equal(read(text).unsure, true, text);
+    for (const text of ['sự kiện có máy lạnh', 'sự kiện nào hợp với người già']) assert.equal(read(text).unsure, true, text);
   });
   await check('tiếc sự kiện đã qua, khen, chê thì đáp đúng ý', () => {
     const past = criteriaSchema.parse({ past: true });
@@ -173,6 +173,23 @@ async function unitTests() {
     for (const text of ['chán thế', 'ôi buồn quá', 'tệ vl']) assert.match(smallTalkReply(text) ?? '', /^Nghe hơi chán/, text);
     for (const text of ['hay quá', 'tuyệt vời', 'xịn đấy']) assert.match(smallTalkReply(text) ?? '', /^Vui quá/, text);
     for (const text of ['có gì hay', 'buồn quá có gì chơi không', 'tiếc quá']) assert.equal(smallTalkReply(text), null, text);
+  });
+  await check('câu khách hay hỏi ra đúng mục hỏi đáp', () => {
+    for (const [text, id] of [
+      ['cho tôi gặp nhân viên tư vấn', 'lien-he'], ['liên hệ ban tổ chức đêm nhạc trịnh kiểu gì', 'lien-he-btc'],
+      ['thanh toán được bằng những cách nào', 'cach-thanh-toan'], ['thanh toán rồi mà chưa có vé', 'chua-co-ve'],
+      ['nâng lên vé vip được không', 'nang-hang'], ['tôi muốn bán lại vé', 'ban-lai'], ['có xuất hoá đơn không', 'hoa-don'],
+      ['có lộ thông tin cá nhân không', 'rieng-tu'], ['có chỗ gửi xe không', 'quy-dinh-rieng'],
+      ['thanh toán có trừ tiền thật không', 'tru-tien-that'], ['chuyển vé cho bạn', 'chuyen-ve'],
+    ]) assert.deepEqual(understandByKeywords(text, '2026-12-28').faq, [id], text);
+    for (const text of ['sự kiện cho trẻ em vào cuối tuần', 'sự kiện cho nhân viên văn phòng']) assert.equal(understandByKeywords(text, '2026-12-28').kind, 'search', text);
+  });
+  await check('trích nguyên văn câu trong mô tả, không nhắc tới thì rỗng', () => {
+    const text = 'Hội chợ miễn phí. Gia đình và bạn đọc mọi lứa tuổi.\nMang theo áo khoác!';
+    assert.deepEqual(quoteDescription(text, ['trẻ em', 'gia đình']), ['Gia đình và bạn đọc mọi lứa tuổi.']);
+    assert.deepEqual(quoteDescription(text, ['áo khoác', 'miễn phí']), ['Hội chợ miễn phí.', 'Mang theo áo khoác!']);
+    assert.deepEqual([quoteDescription(text, ['gửi xe']), quoteDescription(null, ['gửi xe']), quoteDescription(text, [])], [[], [], []]);
+    assert.equal(quoteDescription(`gia đình ${'a'.repeat(400)}`, ['gia đình'])[0].length, 300);
   });
   await check('hỏi trợ lý là ai, giúp được gì thì tự giới thiệu', () => {
     for (const text of ['bạn là ai', 'Bạn là ai vậy?', 'em tên gì', 'bạn là robot à', 'bạn giúp gì cho tôi', 'bạn giúp gì được cho tôi', 'bạn có thể làm gì', 'xin chào, bạn là ai'])
@@ -254,7 +271,9 @@ async function geminiTests() {
     await check('hỏi sự kiện cụ thể, thiếu tên hợp lệ thì tìm theo tiêu chí', async () => {
       const event = { ...result, intent: 'event' };
       global.fetch = async () => reply({ ...event, eventName: ' Đêm Jazz ' });
-      assert.deepEqual(await understandQuestion('Đêm Jazz còn vé?', null), { kind: 'event', name: 'Đêm Jazz', categories: ['MUSIC'] });
+      assert.deepEqual(await understandQuestion('Đêm Jazz còn vé?', null), { kind: 'event', name: 'Đêm Jazz', categories: ['MUSIC'], details: [] });
+      global.fetch = async () => reply({ ...event, eventName: 'Đêm Jazz', details: ['trẻ em', 'gia đình'] });
+      assert.deepEqual((await understandQuestion('Đêm Jazz trẻ em vào được không', null)).details, ['trẻ em', 'gia đình']);
       for (const eventName of [undefined, null, ' ', 'x', 'a'.repeat(101), 42]) {
         global.fetch = async () => reply({ ...event, eventName });
         assert.deepEqual(await understandQuestion('còn vé?', null), { kind: 'search', criteria: criteriaSchema.parse(result) });
@@ -336,6 +355,12 @@ async function quotaTests() {
     });
     return { status: res.status, body: await res.json() };
   };
+  // Cả phần này gửi hơn 10 câu trong một phút: xoá bộ đếm mỗi phút (prefix riêng của tiến trình test).
+  const resetMinute = async () => {
+    const keys = await cacheClient.keys(`${process.env.RATE_LIMIT_PREFIX}chat-ip:*`);
+    assert.ok(keys.length);
+    await cacheClient.del(...keys);
+  };
   const name = `Jazz${stamp.replace('-', '')}`;
   const question = `${name} còn vé không?`;
   const key = answerKey(question, null);
@@ -376,6 +401,12 @@ async function quotaTests() {
       await make(`${word} sắp`, 5);
       const typo = await answer(`gõ sai ${stamp}`, { kind: 'event', name: word.slice(0, -1) });
       assert.ok(typo.reply.startsWith(`Không có sự kiện nào tên đúng “${word.slice(0, -1)}”. Có phải bạn hỏi sự kiện này?\n${word} sắp:`), typo.reply);
+      const famous = `Mota${stamp.replace(/[^a-z0-9]/gi, '')}`;
+      await prisma.event.update({ where: { id: (await make(famous, 6)).id }, data: { description: 'Vui lắm.\nTrẻ em dưới 6 tuổi miễn vé.' } });
+      const kids = await answer(`trẻ em ${stamp}`, { kind: 'event', name: famous, details: ['trẻ em'] });
+      assert.ok(kids.reply.startsWith(`Mô tả của ban tổ chức có nhắc tới việc này:\n“Trẻ em dưới 6 tuổi miễn vé.”\n\n${famous}:`), kids.reply);
+      const parking = await answer(`gửi xe ${stamp}`, { kind: 'event', name: famous, details: ['gửi xe', 'đỗ xe'] });
+      assert.ok(parking.reply.startsWith(`Ban tổ chức chưa ghi gì về “gửi xe” trong mô tả của ${famous}.`), parking.reply);
       const old = `Cũ${stamp.replace(/[^a-z0-9]/gi, '')}`;
       await make(old, -40);
       const recent = await make(old, -5);
@@ -412,6 +443,7 @@ async function quotaTests() {
       assert.deepEqual([again.reply, again.events.map(event => event.id), again.criteria], ['Có 1 sự kiện đã qua sắp mở lại:', [back.id], null]);
       assert.equal(calls, 0);
     });
+    await resetMinute();
     await check('tên không có thì gợi ý sự kiện cùng loại', async () => {
       const missing = `concert Vắng${stamp.replace('-', '')}`;
       const missingKey = answerKey(missing, null);
@@ -431,10 +463,7 @@ async function quotaTests() {
       assert.ok(body.total >= 1 && body.events.every(row => row.category === 'MUSIC'));
       assert.equal(calls, 0);
     });
-    // Cả phần này gửi hơn 10 câu trong một phút: xoá bộ đếm mỗi phút (prefix riêng của tiến trình test).
-    const minuteKeys = await cacheClient.keys(`${process.env.RATE_LIMIT_PREFIX}chat-ip:*`);
-    assert.ok(minuteKeys.length);
-    await cacheClient.del(...minuteKeys);
+    await resetMinute();
     await check('câu trùng dùng lại kết quả, không gọi AI và không tốn lượt', async () => {
       gemini = async () => new Response(JSON.stringify({ steps: [{ type: 'model_output', content: [{ type: 'text', text: JSON.stringify(found) }] }] }));
       const first = await send(`Kịch miền Tây ${stamp}?`);
@@ -534,7 +563,7 @@ async function apiTests() {
     assert.ok(!('ticketTypes' in hot.events[0]));
   });
   await check('câu không hiểu hết thì nói thật, không ghi là phù hợp', async () => {
-    const { body } = await ask({ message: 'sự kiện có bãi đỗ xe' });
+    const { body } = await ask({ message: 'sự kiện có máy lạnh' });
     assert.equal(body.reply, 'Mình chưa hiểu hết câu này. Đây là các sự kiện sắp diễn ra:');
     assert.ok(body.events.length > 0);
     assert.match((await ask({ message: 'có sự kiện nào không' })).body.reply, /^Có \d+ sự kiện phù hợp/);
