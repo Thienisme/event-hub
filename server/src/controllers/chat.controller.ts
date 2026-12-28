@@ -226,7 +226,10 @@ export const askAssistant = async (req: Request, res: Response) => {
         ...NO_EVENTS,
       });
     }
-    return res.json(await answerSearch(withCategory(understood.criteria, message), notice));
+    const answer = await answerSearch(withCategory(understood.criteria, message), notice);
+    // Không nhận ra điều kiện nào thì đừng nói là "phù hợp".
+    if (understood.unsure && answer.total) answer.reply = `${notice}Mình chưa hiểu hết câu này. Đây là các sự kiện sắp diễn ra:`;
+    return res.json(answer);
   } catch (error) {
     return handleControllerError(res, 'askAssistant', error);
   }

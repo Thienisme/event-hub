@@ -155,6 +155,15 @@ async function unitTests() {
     assert.deepEqual(withoutFilter(past, 'past'), criteriaSchema.parse({}));
     assert.equal(describeNoMatch(criteriaSchema.parse({ past: true, location: 'Huế' })), 'Không có sự kiện nào đã kết thúc ở Huế.');
   });
+  await check('từ khoá: nhiều cách nói về sự kiện đã qua, câu không hiểu hết thì đánh dấu', () => {
+    const read = text => understandByKeywords(text, '2026-12-28');
+    for (const text of ['sự kiện nào đã hết hạn rồi mà tao đã bỏ lỡ !', 'tao lỡ mất sự kiện nào rồi', 'những sự kiện cũ', 'sự kiện nào xong rồi', 'sự kiện nào kết thúc rồi'])
+      assert.equal(read(text).criteria?.past, true, text);
+    for (const text of ['sự kiện nào sắp hết hạn', 'không bỏ lỡ sự kiện nào', 'sự kiện cụ thể', 'sự kiện chưa kết thúc'])
+      assert.ok(!read(text).criteria?.past, text);
+    for (const text of ['có sự kiện nào không', 'xem tất cả sự kiện sắp tới', 'sự kiện ở Huế', 'sự kiện nào hot nhất']) assert.equal(read(text).unsure, undefined, text);
+    for (const text of ['sự kiện có bãi đỗ xe', 'sự kiện nào hợp với người già']) assert.equal(read(text).unsure, true, text);
+  });
   await check('hỏi trợ lý là ai, giúp được gì thì tự giới thiệu', () => {
     for (const text of ['bạn là ai', 'Bạn là ai vậy?', 'em tên gì', 'bạn là robot à', 'bạn giúp gì cho tôi', 'bạn giúp gì được cho tôi', 'bạn có thể làm gì', 'xin chào, bạn là ai'])
       assert.match(smallTalkReply(text) ?? '', /^Mình là trợ lý tự động/, text);
@@ -486,6 +495,12 @@ async function apiTests() {
     const hot = (await ask({ message: 'kịch ở Cần Thơ hot nhất' })).body;
     assert.deepEqual([hot.reply, titles(hot)], ['Có 2 sự kiện phù hợp, bán chạy nhất đứng đầu.', ['Rẻ', 'Đắt']]);
     assert.ok(!('ticketTypes' in hot.events[0]));
+  });
+  await check('câu không hiểu hết thì nói thật, không ghi là phù hợp', async () => {
+    const { body } = await ask({ message: 'sự kiện có bãi đỗ xe' });
+    assert.equal(body.reply, 'Mình chưa hiểu hết câu này. Đây là các sự kiện sắp diễn ra:');
+    assert.ok(body.events.length > 0);
+    assert.match((await ask({ message: 'có sự kiện nào không' })).body.reply, /^Có \d+ sự kiện phù hợp/);
   });
   await check('nơi gõ không dấu vẫn tìm được chữ Đ', async () => {
     await create('Đại ngàn', 100000, { data: { location: `Đắk Lắk ${stamp}` } });
