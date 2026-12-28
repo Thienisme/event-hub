@@ -5,10 +5,10 @@ Khách hỏi bằng câu thường ("cuối tuần này ở Đà Nẵng có gì 
 ## Luồng
 
 1. `POST /api/chat` `{ message, previous }`, không cần đăng nhập. `previous` là tiêu chí lượt trước do client giữ, để hiểu câu nối tiếp như "rẻ hơn".
-2. AI phân loại câu hỏi (`search`, `help`, `other`), mỗi câu hỏi **một lượt gọi**. `search` kèm tiêu chí JSON (`criteriaSchema`); `help` kèm tối đa 2 mã mục trong `content/faq.ts`, server trả **nguyên văn** mục đó, không để AI viết lại.
+2. AI phân loại câu hỏi (`search`, `help`, `other`), mỗi câu hỏi **một lượt gọi** (hai nếu phải thử lại). `search` kèm tiêu chí JSON (`criteriaSchema`); `help` kèm tối đa 2 mã mục trong `content/faq.ts`, server trả **nguyên văn** mục đó, không để AI viết lại.
 3. Server kiểm lại tiêu chí bằng zod, tự truy vấn database và tự viết câu trả lời.
 4. Câu trùng trong ngày dùng lại tiêu chí đã nhớ trong Redis (`assistantCache.ts`, tối đa 24 giờ), không gọi AI và không tính lượt. Khoá là mã băm của câu hỏi, chỉ lưu tiêu chí; giá và số vé vẫn đọc database.
-5. AI bận, hết lượt hoặc từ chối câu hỏi thì tìm theo từ khoá (`keywordCriteria`) và nói rõ với khách. Từ khoá cũng không hiểu thì trả 503 (422 nếu bị Google chặn).
+5. Gemini lỗi 5xx hoặc rớt mạng thì thử lại một lần, tổng cộng vẫn tối đa 8 giây. Lỗi 429 không thử lại. AI vẫn bận, hết lượt hoặc từ chối câu hỏi thì tìm theo từ khoá (`keywordCriteria`) và nói rõ với khách. Từ khoá cũng không hiểu thì trả 503 (422 nếu bị Google chặn).
 6. Không có kết quả thì nới giá, rồi ngày, rồi từ khoá (`relaxCriteria`), và nói rõ đã bỏ điều kiện nào.
 
 `GET /api/chat/status` trả `{ enabled, mock }`; `enabled: false` thì giao diện ẩn nút.
