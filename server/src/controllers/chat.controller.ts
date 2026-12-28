@@ -4,10 +4,10 @@ import prisma from '../utils/prisma';
 import { aiProvider } from '../config/ai';
 import { AppError, handleControllerError } from '../utils/errors';
 import { parseEventFilters } from '../utils/eventFilters';
-import { locationWhere } from '../utils/places';
+import { locationWhere, plain } from '../utils/places';
 import { answerKey, recallAnswer, rememberAnswer } from '../utils/assistantCache';
 import {
-  ABOUT_REPLY, criteriaFilters, criteriaSchema, describeCriteria, describeMissingName, describeNoMatch, faqAnswers, relaxCriteria,
+  ABOUT_REPLY, COMPLAINT_REPLY, PRAISE_REPLY, isRegret, criteriaFilters, criteriaSchema, describeCriteria, describeMissingName, describeNoMatch, faqAnswers, relaxCriteria,
   keywordCriteria, keywordRank, matchEventsByName, priceLabel, specificKeywords, smallTalkReply, understandByKeywords, understandQuestion, vietnamToday, withoutFilter,
   type FilterKey, type SearchCriteria, type Understanding,
 } from '../utils/eventAssistant';
@@ -111,7 +111,7 @@ async function readQuestion(message: string, previous: SearchCriteria | null, lo
       }
     }
   }
-  const understood = understandByKeywords(message);
+  const understood = understandByKeywords(message, vietnamToday(), previous);
   if (understood.kind === 'other') throw failure;
   return { understood, notice };
 }
@@ -199,6 +199,29 @@ async function answerEvent({ name, categories }: Extract<Understanding, { kind: 
   return { ...NO_EVENTS, reply, events: cards(matches), total };
 }
 
+/** Khách tiếc hoặc hỏi bao giờ có lại: tìm lần tổ chức sau của các sự kiện vừa xem, không có thì gợi ý cùng loại. */
+async function answerAgain(message: string, previous: SearchCriteria | null) {
+  const regret = isRegret(message) ? 'Tiếc quá! ' : '';
+  if (!previous?.past) return { ...NO_EVENTS, reply: `${regret}Bạn đang nói tới sự kiện nào? Cho mình biết tên, loại hoặc nơi, mình tìm giúp.` };
+  const found = await searchEvents(previous);
+  // Khoảng ngày đó không có gì thì khách đã được xem sự kiện vào ngày khác.
+  const ended = found.length ? found : await searchEvents({ ...previous, from: null, to: null });
+  const upcoming = await scan({});
+  const titles = new Set(ended.map(event => plain(event.title)));
+  const again = upcoming.filter((event, index) => titles.has(plain(event.title))
+    && upcoming.findIndex(other => plain(other.title) === plain(event.title)) === index);
+  if (again.length) {
+    const more = again.length > MAX_RESULTS ? ` Đây là ${MAX_RESULTS} sự kiện đầu tiên.` : '';
+    return { ...NO_EVENTS, events: cards(again), total: again.length, reply: `${regret}Có ${again.length} sự kiện đã qua sắp mở lại${more ? `.${more}` : ':'}` };
+  }
+  const kinds = previous.categories.length ? previous.categories : ended.slice(0, MAX_RESULTS).map(event => event.category);
+  const similar = upcoming.filter(event => kinds.includes(event.category));
+  const missing = `${regret}Các sự kiện đó chưa có lịch mở lại.`;
+  return similar.length
+    ? { ...NO_EVENTS, events: cards(similar), total: similar.length, reply: `${missing} Sắp tới có sự kiện cùng loại:` }
+    : { ...NO_EVENTS, reply: `${missing} Bạn thử tìm loại khác hoặc nơi khác nhé.` };
+}
+
 /** AI đôi khi chỉ ghi tên riêng mà quên loại ("concert Sơn Tùng"): lấy loại từ chính câu hỏi để còn gợi ý sự kiện cùng loại. */
 function withCategory(criteria: SearchCriteria, message: string): SearchCriteria {
   const { categories, excludeCategories, keywords, theme } = criteria;
@@ -220,6 +243,9 @@ export const askAssistant = async (req: Request, res: Response) => {
       });
     }
     if (understood.kind === 'about') return res.json({ reply: ABOUT_REPLY, ...NO_EVENTS });
+    if (understood.kind === 'again') return res.json(await answerAgain(message, previous));
+    if (understood.kind === 'praise') return res.json({ reply: PRAISE_REPLY, ...NO_EVENTS });
+    if (understood.kind === 'complaint') return res.json({ reply: COMPLAINT_REPLY, ...NO_EVENTS });
     if (understood.kind === 'other') {
       return res.json({
         reply: 'Câu này mình chưa trả lời được. Mình giúp tìm sự kiện và giải đáp cách dùng EventHub, bạn thử hỏi “triển lãm ở Huế dưới 100k” hoặc “có được hoàn tiền không”.',

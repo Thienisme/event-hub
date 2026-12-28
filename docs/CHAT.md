@@ -5,13 +5,13 @@ Khách hỏi bằng câu thường ("cuối tuần này ở Đà Nẵng có gì 
 ## Luồng
 
 1. `POST /api/chat` `{ message, previous }`, không cần đăng nhập. `previous` là tiêu chí lượt trước do client giữ, để hiểu câu nối tiếp như "rẻ hơn".
-2. AI phân loại câu hỏi (`search`, `event`, `help`, `about`, `other`), mỗi câu hỏi **một lượt gọi** (hai nếu phải thử lại). `search` kèm tiêu chí JSON (`criteriaSchema`); `help` kèm tối đa 2 mã mục trong `content/faq.ts`, server trả **nguyên văn** mục đó, không để AI viết lại.
+2. AI phân loại câu hỏi (`search`, `event`, `help`, `about`, `again`, `praise`, `complaint`, `other`), mỗi câu hỏi **một lượt gọi** (hai nếu phải thử lại). `search` kèm tiêu chí JSON (`criteriaSchema`); `help` kèm tối đa 2 mã mục trong `content/faq.ts`, server trả **nguyên văn** mục đó, không để AI viết lại.
 3. Server kiểm lại tiêu chí bằng zod, tự truy vấn database và tự viết câu trả lời.
 4. Câu trùng trong ngày dùng lại tiêu chí đã nhớ trong Redis (`assistantCache.ts`, tối đa 24 giờ), không gọi AI và không tính lượt. Khoá là mã băm của câu hỏi, chỉ lưu cách hiểu câu hỏi; giá và số vé vẫn đọc database.
 5. Gemini lỗi 5xx hoặc rớt mạng thì thử lại một lần, tổng cộng vẫn tối đa 8 giây. Lỗi 429 không thử lại. AI vẫn bận, hết lượt hoặc từ chối câu hỏi thì tìm theo từ khoá (`keywordCriteria`) và nói rõ với khách. Từ khoá chỉ thấy chữ "sự kiện" mà không nhận ra điều kiện nào (`unsure`) thì nói "chưa hiểu hết câu này" thay vì "phù hợp". Từ khoá cũng không hiểu thì trả 503 (422 nếu bị Google chặn).
 6. Không có kết quả thì nói thẳng là không có và nhắc lại điều khách tìm (`describeNoMatch`), rồi nới giá, ngày, từ khoá (`relaxCriteria`). Từ khoá chỉ là dịp hoặc đối tượng (`theme`, vd "hẹn hò") thì bỏ từ khoá trước để giữ ngày khách rảnh. Có kết quả theo danh mục nhưng không sự kiện nào nhắc tới từ khoá khách hỏi ("concert Sơn Tùng") thì cũng nói rõ (`describeMissingName`).
 7. Câu trả lời kèm `filters`: từng điều kiện đang lọc. Bấm × gọi `POST /api/chat/filters` `{ criteria, remove }`, server bỏ điều kiện đó rồi tìm lại, **không gọi AI và không tính lượt**.
-8. Câu chỉ có chào, cảm ơn hoặc hỏi "bạn là ai", "giúp được gì" được đáp ngay (`smallTalkReply`), cũng không gọi AI. Cách hỏi lạ hơn thì AI trả `about`.
+8. Câu chỉ có chào, cảm ơn hoặc hỏi "bạn là ai", "giúp được gì" được đáp ngay (`smallTalkReply`), cũng không gọi AI. Cách hỏi lạ hơn thì AI trả `about`. Câu chỉ khen hoặc chê cũng vậy (`praise`, `complaint`).
 
 ### Tìm kiếm và hỏi một sự kiện
 
@@ -22,6 +22,7 @@ Khách hỏi bằng câu thường ("cuối tuần này ở Đà Nẵng có gì 
 - Một kết quả thì trả giờ Việt Nam, nơi và tối đa 8 loại vé theo giá tăng dần, kèm tình trạng mở bán. Đồng điểm thì mời chọn trong tối đa 5 thẻ. Hai trường hợp này trả `criteria: null` để giữ ngữ cảnh tìm trước đó. Không khớp thì nói rõ và gợi ý sự kiện cùng loại; không biết loại thì mời tìm theo loại, nơi hoặc ngày. Trợ lý không tạo đơn.
 - Không khớp tên nào sắp tới thì xem sự kiện đã kết thúc có đủ mọi từ, rồi mới đoán tên gõ sai (`typo`: từ 4 chữ sai 1, từ 8 chữ sai 2) và hỏi lại "Có phải bạn hỏi…".
 - `past: true` khi khách hỏi sự kiện đã kết thúc, hoặc cả khoảng ngày đã qua: gần đây nhất đứng đầu.
+- `again`: vừa xem sự kiện đã qua (`previous.past`) rồi tiếc, hỏi bao giờ có lại hoặc cái tương tự. Server so tên với sự kiện sắp tới để tìm lần mở lại, không có thì gợi ý cùng loại (`answerAgain`). Trả `criteria: null` để giữ ngữ cảnh.
 
 `GET /api/chat/status` trả `{ enabled, mock }`; `enabled: false` thì giao diện ẩn nút.
 

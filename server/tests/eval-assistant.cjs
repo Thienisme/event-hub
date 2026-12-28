@@ -2,7 +2,7 @@
 const { setTimeout: wait } = require('node:timers/promises');
 const base = process.env.BASE_URL?.trim().replace(/\/+$/, '');
 const only = process.argv.slice(2);
-if (!base || only.length > 1 || (only.length && !/^--only=(?:[1-9]|1\d|2[01])(?:,(?:[1-9]|1\d|2[01]))*$/.test(only[0]))) {
+if (!base || only.length > 1 || (only.length && !/^--only=(?:[1-9]|1\d|2[0-3])(?:,(?:[1-9]|1\d|2[0-3]))*$/.test(only[0]))) {
   console.error('Cách chạy: BASE_URL=http://localhost:5000/api node tests/eval-assistant.cjs [--only=1,2,15]');
   process.exit(1);
 }
@@ -42,6 +42,13 @@ const conversations = [
   [['sự kiện nào đang hot nhất', search(c => c.sort === 'popular', 'Chưa xếp theo lượng bán')]],
   [['mày là con gì thế, biết làm những gì', ({ reply }) => reply.startsWith('Mình là trợ lý tự động') ? '' : 'Chưa tự giới thiệu']],
   [['đêm nhạc trinhj giá bao nhiêu', event]],
+  [
+    ['sự kiện nào đã hết hạn rồi mà tao đã bỏ lỡ !', search(c => c.past === true, 'Chưa hiểu là sự kiện đã qua')],
+    ['ôi tiếc vl đúng các sự kiện tao thích', ({ reply }) => /^Tiếc quá! (Có|Các)/.test(reply) ? '' : 'Chưa gợi ý lần mở lại'],
+    ['có cái nào tương tự sắp tới không', ({ reply }) => /mở lại/.test(reply) ? '' : 'Chưa gợi ý sự kiện tương tự'],
+    ['thế tháng sau có gì', search(c => !c.past && c.from, 'Chưa chuyển sang sự kiện sắp tới')],
+  ],
+  [['trợ lý gì mà trả lời dở ẹc', ({ reply }) => reply.startsWith('Nghe hơi chán') ? '' : 'Chưa đáp lời chê']],
 ];
 
 async function main() {
