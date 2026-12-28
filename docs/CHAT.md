@@ -5,13 +5,20 @@ Khách hỏi bằng câu thường ("cuối tuần này ở Đà Nẵng có gì 
 ## Luồng
 
 1. `POST /api/chat` `{ message, previous }`, không cần đăng nhập. `previous` là tiêu chí lượt trước do client giữ, để hiểu câu nối tiếp như "rẻ hơn".
-2. AI phân loại câu hỏi (`search`, `help`, `other`), mỗi câu hỏi **một lượt gọi** (hai nếu phải thử lại). `search` kèm tiêu chí JSON (`criteriaSchema`); `help` kèm tối đa 2 mã mục trong `content/faq.ts`, server trả **nguyên văn** mục đó, không để AI viết lại.
+2. AI phân loại câu hỏi (`search`, `event`, `help`, `other`), mỗi câu hỏi **một lượt gọi** (hai nếu phải thử lại). `search` kèm tiêu chí JSON (`criteriaSchema`); `help` kèm tối đa 2 mã mục trong `content/faq.ts`, server trả **nguyên văn** mục đó, không để AI viết lại.
 3. Server kiểm lại tiêu chí bằng zod, tự truy vấn database và tự viết câu trả lời.
-4. Câu trùng trong ngày dùng lại tiêu chí đã nhớ trong Redis (`assistantCache.ts`, tối đa 24 giờ), không gọi AI và không tính lượt. Khoá là mã băm của câu hỏi, chỉ lưu tiêu chí; giá và số vé vẫn đọc database.
+4. Câu trùng trong ngày dùng lại tiêu chí đã nhớ trong Redis (`assistantCache.ts`, tối đa 24 giờ), không gọi AI và không tính lượt. Khoá là mã băm của câu hỏi, chỉ lưu cách hiểu câu hỏi; giá và số vé vẫn đọc database.
 5. Gemini lỗi 5xx hoặc rớt mạng thì thử lại một lần, tổng cộng vẫn tối đa 8 giây. Lỗi 429 không thử lại. AI vẫn bận, hết lượt hoặc từ chối câu hỏi thì tìm theo từ khoá (`keywordCriteria`) và nói rõ với khách. Từ khoá cũng không hiểu thì trả 503 (422 nếu bị Google chặn).
-6. Không có kết quả thì nói thẳng là không có và nhắc lại điều khách tìm (`describeNoMatch`), rồi nới giá, ngày, từ khoá (`relaxCriteria`). Có kết quả theo danh mục nhưng không sự kiện nào mang tên khách hỏi ("concert Sơn Tùng") thì cũng nói rõ (`describeMissingName`).
+6. Không có kết quả thì nói thẳng là không có và nhắc lại điều khách tìm (`describeNoMatch`), rồi nới giá, ngày, từ khoá (`relaxCriteria`). Có kết quả theo danh mục nhưng không sự kiện nào nhắc tới từ khoá khách hỏi ("concert Sơn Tùng") thì cũng nói rõ (`describeMissingName`).
 7. Câu trả lời kèm `filters`: từng điều kiện đang lọc. Bấm × gọi `POST /api/chat/filters` `{ criteria, remove }`, server bỏ điều kiện đó rồi tìm lại, **không gọi AI và không tính lượt**.
 8. Câu chỉ có chào hoặc cảm ơn được đáp ngay (`smallTalkReply`), cũng không gọi AI.
+
+### Tìm kiếm và hỏi một sự kiện
+
+- `search` tìm theo danh mục hoặc từ khoá, loại tiếp các danh mục trong `excludeCategories`. Loại được chọn trực tiếp luôn ưu tiên hơn loại bị loại trừ. Từ khoá riêng tìm cả trong tên và mô tả. Từ lặp danh mục chỉ tìm trong tên. Thẻ lọc ghi “nhắc tới”. Khi xếp theo ngày, ưu tiên tên khớp rồi đến mô tả khớp, không phân biệt hoa thường. Từ khoá có dấu phải khớp đúng dấu và nguyên từ ("Trịnh" không khớp "chương trình").
+- Trong tối đa 200 sự kiện lấy theo ngày, `cheapest` xếp theo giá vé thấp nhất, `available` theo tổng số vé còn lại giảm dần. Server trả tối đa 5 thẻ, không gửi mô tả. Bản từ khoá hiểu “còn nhiều vé” nhưng không tra chi tiết theo tên.
+- `event` dùng khi khách nêu tên và hỏi giá, số vé, giờ, nơi hoặc muốn đặt vé. Gemini chỉ trích tên khách hỏi vào `eventName`. Tên thiếu hoặc ngoài 2–100 ký tự thì dùng `search`. Server so từng từ nguyên vẹn với tiêu đề của tối đa 200 sự kiện công khai còn hiệu lực, bỏ từ chung nếu còn từ khác, giữ nhóm điểm cao nhất khớp ít nhất nửa số từ.
+- Một kết quả thì trả giờ Việt Nam, nơi và tối đa 8 loại vé theo giá tăng dần, kèm tình trạng mở bán. Đồng điểm thì mời chọn trong tối đa 5 thẻ. Không khớp thì gợi ý tìm theo loại, nơi hoặc ngày. Cả ba trường hợp trả `criteria: null` để giữ ngữ cảnh tìm trước đó. Trợ lý không tạo đơn.
 
 `GET /api/chat/status` trả `{ enabled, mock }`; `enabled: false` thì giao diện ẩn nút.
 
@@ -21,13 +28,13 @@ Chỉ lưu trên trình duyệt (`client/src/utils/chatHistory.ts`, `localStorag
 
 ## Không được phá
 
-- **AI không viết tên, giá, số vé.** Mọi con số hiện cho khách phải đọc từ database.
+- **AI không viết tên, giá, số vé hay ngày diễn ra.** Mọi con số hiện cho khách phải đọc từ database.
 - **AI không viết quy định.** Câu trả lời lấy nguyên văn từ `faq.ts`; không có mục phù hợp thì nói chưa có thông tin.
 - `server/src/content/faq.ts` và `client/src/content/faq.ts` phải giống hệt nhau (test so từng ký tự). Đổi tính năng liên quan tới khách thì sửa cả hai.
 - Không gửi thông tin tài khoản, email hay đơn hàng sang AI. Gói miễn phí của Google được dùng nội dung để cải thiện sản phẩm và có thể có người đọc. Muốn làm tra cứu đơn hàng thì phải chuyển sang gói trả phí trước.
 - Giữ `store: false`: mặc định Google lưu lại câu hỏi. Không ghi câu hỏi vào log.
-- Truy vấn phải giữ `cancelledAt: null`, `isSandbox: false` như `getEvents`.
-- Kết quả AI và `previous` đều là dữ liệu không tin được, luôn qua `criteriaSchema`.
+- Truy vấn phải giữ `cancelledAt: null`, `isSandbox: false`, `endTime >= now` như `getEvents`.
+- Kết quả AI và `previous` đều là dữ liệu không tin được, server kiểm tra tên, mã hỏi đáp và tiêu chí (qua `criteriaSchema`).
 
 ## Cấu hình
 
@@ -47,3 +54,12 @@ Bộ lọc nội dung của Google không tắt được và đôi khi chặn nh
 ## Test
 
 `node tests/test-chat.cjs`: cần server chạy `AI_PROVIDER=mock` (mặc định ở dev khi không có khoá) và database tạm. Phần Gemini dùng `fetch` giả, không gọi mạng. `mock` chỉ đoán theo từ khoá và không hiểu câu nối tiếp.
+
+Chạy eval riêng từ `server/` với server bật Gemini. Bắt buộc đặt `BASE_URL` gồm cả `/api`. Script chỉ gọi HTTP, không nằm trong `test:all` vì có thể tốn lượt AI.
+
+```bash
+BASE_URL=http://localhost:5000/api node tests/eval-assistant.cjs
+BASE_URL=http://localhost:5000/api node tests/eval-assistant.cjs --only=1,6,15
+```
+
+15 hội thoại gồm 19 câu, cách nhau 6,5 giây. Mỗi hội thoại bắt đầu với `previous: null`, sau đó giữ tiêu chí như client. Chấm cách hiểu từng câu, không phụ thuộc danh sách sự kiện cụ thể. Câu 3 nhận 422 vẫn tính đạt và ghi chú Google chặn. Có câu sai thì thoát với mã 1.

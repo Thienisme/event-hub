@@ -38,7 +38,8 @@ const followUps = computed(() => {
   if (!count && !answer.filters?.length && !answer.answers?.length) {
     return SUGGESTIONS.filter(text => !chat.messages.some(message => message.text === text));
   }
-  if (chat.mock || !count) return [];
+  // Vừa xem chi tiết một sự kiện thì không có danh sách nào để lọc tiếp.
+  if (chat.mock || !count || (count === 1 && !answer.filters?.length)) return [];
   // Điều kiện nào đang lọc rồi thì gợi ý lại không đổi gì.
   return FOLLOW_UPS.filter(item => !answer.filters?.some(filter => filter.key === item.filter) && (!item.needsMany || count > 1))
     .map(item => item.text);
@@ -170,7 +171,7 @@ function restart() {
             </p>
             <template v-else>
               <div v-if="message.text || message.summary" class="w-fit max-w-[92%] rounded-xl rounded-bl-none bg-muted px-3.5 py-2">
-                <p v-if="message.text" class="break-words"><span class="sr-only">Trợ lý: </span>{{ message.text }}</p>
+                <p v-if="message.text" class="whitespace-pre-line break-words"><span class="sr-only">Trợ lý: </span>{{ message.text }}</p>
                 <p v-if="message.summary && !(message.id === currentSearch && message.filters?.length)" class="break-words text-xs leading-5 text-muted-foreground">Đang tìm: {{ message.summary }}</p>
               </div>
               <ul v-if="message.id === currentSearch && message.filters?.length" class="flex flex-wrap gap-2" aria-label="Điều kiện đang lọc">

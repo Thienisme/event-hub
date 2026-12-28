@@ -7,7 +7,7 @@ import { parseEventFilters } from '../utils/eventFilters';
 import { answerKey, recallAnswer, rememberAnswer } from '../utils/assistantCache';
 import {
   criteriaFilters, describeCriteria, describeMissingName, describeNoMatch, faqAnswers, locationNames, relaxCriteria,
-  smallTalkReply, understandByKeywords, understandQuestion, withoutFilter,
+  keywordRank, matchEventsByName, priceLabel, specificKeywords, smallTalkReply, understandByKeywords, understandQuestion, withoutFilter,
   type FilterKey, type SearchCriteria, type Understanding,
 } from '../utils/eventAssistant';
 
@@ -16,55 +16,56 @@ const MAX_RESULTS = 5;
 const MAX_SCAN = 200;
 
 const EVENT_SELECT = {
-  id: true, slug: true, title: true, location: true, bannerUrl: true, category: true, startTime: true, endTime: true,
-  ticketTypes: { select: { price: true, availableQuantity: true } },
+  id: true, description: true, slug: true, title: true, location: true, bannerUrl: true, category: true, startTime: true, endTime: true,
+  ticketTypes: { select: { name: true, price: true, availableQuantity: true, saleStart: true, saleEnd: true } },
 } as const;
 
-const minPriceOf = (event: { ticketTypes: { price: Prisma.Decimal }[] }) =>
-  event.ticketTypes.length ? Math.min(...event.ticketTypes.map(ticket => Number(ticket.price))) : null;
+type ChatRow = Prisma.EventGetPayload<{ select: typeof EVENT_SELECT }>;
+const publicEvents = (now: Date) => ({ cancelledAt: null, isSandbox: false, endTime: { gte: now } });
+const scan = (where: Prisma.EventWhereInput, now = new Date()) => prisma.event.findMany({
+  where: { ...where, ...publicEvents(now) },
+  select: EVENT_SELECT,
+  orderBy: [{ startTime: 'asc' }, { id: 'asc' }],
+  take: MAX_SCAN,
+});
+
+const minPriceOf = ({ ticketTypes }: ChatRow) =>
+  ticketTypes.length ? Math.min(...ticketTypes.map(ticket => Number(ticket.price))) : null;
+const availableOf = ({ ticketTypes }: ChatRow) => ticketTypes.reduce((sum, ticket) => sum + ticket.availableQuantity, 0);
+
+function cards(rows: ChatRow[]) {
+  return rows.slice(0, MAX_RESULTS).map(row => {
+    const { description, ticketTypes, ...event } = row;
+    return { ...event, minPrice: minPriceOf(row), soldOut: ticketTypes.length > 0 && availableOf(row) === 0 };
+  });
+}
 
 async function searchEvents(criteria: SearchCriteria) {
   const { from, to } = parseEventFilters({ from: criteria.from, to: criteria.to });
-  const { minPrice, maxPrice, categories, keywords, location } = criteria;
+  const { minPrice, maxPrice, categories, excludeCategories, keywords, location } = criteria;
+  const specific = specificKeywords(criteria);
   const topics: Prisma.EventWhereInput[] = [
     ...(categories.length ? [{ category: { in: categories } }] : []),
     ...keywords.map(keyword => ({ title: { contains: keyword } })),
+    ...specific.map(keyword => ({ description: { contains: keyword } })),
   ];
-  const events = await prisma.event.findMany({
-    where: {
-      // Cùng điều kiện hiển thị công khai với getEvents.
-      cancelledAt: null,
-      isSandbox: false,
-      endTime: { gte: new Date() },
-      startTime: from || to ? { gte: from, lte: to } : undefined,
-      ticketTypes: minPrice !== null || maxPrice !== null
-        ? { some: { price: { gte: minPrice ?? undefined, lte: maxPrice ?? undefined } } } : undefined,
-      AND: [
-        ...(topics.length ? [{ OR: topics }] : []),
-        ...(location ? [{ OR: locationNames(location).map(name => ({ location: { contains: name } })) }] : []),
-      ],
-    },
-    select: EVENT_SELECT,
-    orderBy: [{ startTime: 'asc' }, { id: 'asc' }],
-    take: MAX_SCAN,
+  const found = await scan({
+    startTime: from || to ? { gte: from, lte: to } : undefined,
+    ticketTypes: minPrice !== null || maxPrice !== null
+      ? { some: { price: { gte: minPrice ?? undefined, lte: maxPrice ?? undefined } } } : undefined,
+    AND: [
+      ...(excludeCategories.length ? [{ category: { notIn: excludeCategories } }] : []),
+      ...(topics.length ? [{ OR: topics }] : []),
+      ...(location ? [{ OR: locationNames(location).map(name => ({ location: { contains: name } })) }] : []),
+    ],
   });
 
-  const titleHits = (title: string) =>
-    keywords.filter(keyword => title.toLocaleLowerCase('vi').includes(keyword.toLocaleLowerCase('vi'))).length;
-  // sort() giữ thứ tự cũ khi bằng nhau, nên cùng hạng thì vẫn xếp theo ngày.
-  events.sort(criteria.sort === 'cheapest'
-    ? (a, b) => (minPriceOf(a) ?? Infinity) - (minPriceOf(b) ?? Infinity) || 0
-    : (a, b) => titleHits(b.title) - titleHits(a.title));
-
-  return {
-    total: events.length,
-    missingName: describeMissingName(criteria, events.map(event => event.title)),
-    events: events.slice(0, MAX_RESULTS).map(({ ticketTypes, ...event }) => ({
-      ...event,
-      minPrice: minPriceOf({ ticketTypes }),
-      soldOut: ticketTypes.length > 0 && ticketTypes.every(ticket => ticket.availableQuantity === 0),
-    })),
-  };
+  // MySQL so khớp không phân biệt dấu, nên lọc lại những dòng không thật sự nhắc tới từ khoá.
+  const events = found.filter(event => !topics.length || categories.includes(event.category) || keywordRank(event, keywords, specific));
+  // Cùng hạng thì giữ thứ tự ngày.
+  const rank = (event: ChatRow) => criteria.sort === 'available' ? availableOf(event)
+    : criteria.sort === 'cheapest' ? -(minPriceOf(event) ?? Infinity) : keywordRank(event, keywords, specific);
+  return events.sort((a, b) => rank(b) - rank(a));
 }
 
 export const getChatStatus = (_req: Request, res: Response) => {
@@ -115,26 +116,68 @@ async function readQuestion(message: string, previous: SearchCriteria | null, lo
 /** Tìm theo tiêu chí và viết câu trả lời. Không có kết quả thì nói rõ, rồi nới dần từng điều kiện. */
 async function answerSearch(criteria: SearchCriteria, notice = '') {
   const understood = { criteria, summary: describeCriteria(criteria), filters: criteriaFilters(criteria) };
-  const { missingName, ...exact } = await searchEvents(criteria);
-  if (exact.total > 0) {
-    const count = exact.total > exact.events.length
-      ? `Có ${exact.total} sự kiện phù hợp, đây là ${exact.events.length} sự kiện đầu tiên.`
-      : `Có ${exact.total} sự kiện phù hợp.`;
-    return { reply: notice + (missingName || count), ...understood, ...exact };
+  const rows = await searchEvents(criteria);
+  const total = rows.length;
+  const events = cards(rows);
+  if (total) {
+    const price = events[0].minPrice;
+    let count = `Có ${total} sự kiện phù hợp`;
+    if (criteria.sort === 'cheapest' && price !== null) {
+      const label = price === 0 ? 'miễn phí' : `từ ${priceLabel(price)}`;
+      count += total === 1 ? `, vé ${label}. Không có sự kiện nào rẻ hơn` : `, rẻ nhất ${label}`;
+    } else if (criteria.sort === 'available') {
+      count += `, nhiều nhất còn ${availableOf(rows[0])} vé`;
+    }
+    const reply = describeMissingName(criteria, rows) || `${count}.`;
+    const more = total > events.length && !reply.endsWith(':') ? ` Đây là ${events.length} sự kiện đầu tiên.` : '';
+    return { reply: notice + reply + more, ...understood, events, total };
   }
   const noMatch = describeNoMatch(criteria);
   for (const relaxed of relaxCriteria(criteria)) {
-    const { missingName: _, ...found } = await searchEvents(relaxed.criteria);
-    if (found.total > 0) return { reply: `${notice}${noMatch} ${relaxed.offer}`, ...understood, ...found };
+    const found = await searchEvents(relaxed.criteria);
+    if (found.length) return { reply: `${notice}${noMatch} ${relaxed.offer}`, ...understood, events: cards(found), total: found.length };
   }
   const advice = understood.summary ? ' Bạn thử bỏ bớt điều kiện, hoặc tìm nơi khác, loại khác nhé.' : '';
-  return { reply: `${notice}${noMatch}${advice}`, ...understood, ...exact };
+  return { reply: `${notice}${noMatch}${advice}`, ...understood, events, total };
+}
+
+const zone = { timeZone: 'Asia/Ho_Chi_Minh' };
+function localTime(date: Date, weekday = false) {
+  const time = date.toLocaleTimeString('vi-VN', { ...zone, hour: '2-digit', minute: '2-digit' });
+  const day = date.toLocaleDateString('vi-VN', { ...zone, day: '2-digit', month: '2-digit', year: 'numeric' });
+  const label = weekday ? date.toLocaleDateString('vi-VN', { ...zone, weekday: 'long' }).toLowerCase() + ' ' : '';
+  return `${time} ${label}${day}`;
+}
+
+function eventDetails(event: ChatRow, now: Date) {
+  const lines = [`${event.title}: ${localTime(event.startTime, true)}, tại ${event.location}.`];
+  const tickets = event.ticketTypes.sort((a, b) => Number(a.price) - Number(b.price));
+  if (!tickets.length) lines.push('Chưa mở bán vé.');
+  for (const ticket of tickets.slice(0, 8)) {
+    const { name, price, saleStart, saleEnd, availableQuantity } = ticket;
+    const status = saleStart && saleStart > now ? `mở bán từ ${localTime(saleStart)}`
+      : saleEnd && saleEnd < now ? 'đã ngừng bán' : availableQuantity ? `còn ${availableQuantity} vé` : 'hết vé';
+    lines.push(`• ${name}: ${Number(price) === 0 ? 'miễn phí' : priceLabel(Number(price))}, ${status}`);
+  }
+  if (tickets.length > 8) lines.push(`… và ${tickets.length - 8} loại vé khác`);
+  return lines.join('\n');
+}
+
+async function answerEvent(name: string) {
+  const now = new Date();
+  const matches = matchEventsByName(name, await scan({}, now));
+  const total = matches.length;
+  const reply = total === 1 ? eventDetails(matches[0], now)
+    : total ? `Có ${total} sự kiện tên gần giống “${name}”, bạn xem sự kiện nào:`
+    : `Không có sự kiện sắp tới nào tên “${name}”. Bạn thử tìm theo loại, nơi hoặc ngày nhé.`;
+  return { ...NO_EVENTS, reply, events: cards(matches), total };
 }
 
 export const askAssistant = async (req: Request, res: Response) => {
   try {
     const { message, previous } = req.body as { message: string; previous: SearchCriteria | null };
     const { understood, notice } = await readQuestion(message, previous, res.locals);
+    if (understood.kind === 'event') return res.json(await answerEvent(understood.name));
     if (understood.kind === 'help') {
       const answers = faqAnswers(understood.faq);
       return res.json({
