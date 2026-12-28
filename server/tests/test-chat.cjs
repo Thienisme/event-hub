@@ -75,8 +75,8 @@ async function unitTests() {
   await check('tên thành phố không dấu hoặc viết liền đổi về tên chuẩn', () => {
     const place = location => criteriaSchema.parse({ location }).location;
     for (const name of ['Da Nang', 'da nang', 'Danang', 'Da Nang City']) assert.equal(place(name), 'Đà Nẵng', name);
-    assert.deepEqual(['Dalat', 'Hanoi', 'Hue', 'Saigon', 'Sài Gòn', 'Dak Lak', 'Nhà hát Lớn', '', null].map(place),
-      ['Đà Lạt', 'Hà Nội', 'Huế', 'TP.HCM', 'Sài Gòn', 'Dak Lak', 'Nhà hát Lớn', null, null]);
+    assert.deepEqual(['Dalat', 'Hanoi', 'Hue', 'Saigon', 'Sài Gòn', 'Dak Lak', 'Nhà hát Lớn', 'city', '', null].map(place),
+      ['Đà Lạt', 'Hà Nội', 'Huế', 'TP.HCM', 'Sài Gòn', 'Dak Lak', 'Nhà hát Lớn', 'city', null, null]);
   });
   await check('tiêu chí đảo khoảng ngược, từ chối ngày và danh mục sai', () => {
     const value = criteriaSchema.parse({ from: '2027-01-05', to: '2027-01-01', minPrice: 9, maxPrice: 1 });

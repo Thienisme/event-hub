@@ -48,6 +48,16 @@ async function main() {
   }
   for (const category of categories) await expect({ category }, [category]);
   await expect({ location: '  Hà Nội  ' }, categories.filter((_, i) => i % 2 === 0));
+  // Gõ không dấu hoặc viết liền: MySQL coi "đ" khác "d" nên phải đổi về tên chuẩn.
+  const daNang = categories.filter((_, i) => i % 2 === 1);
+  for (const location of ['Đà Nẵng', 'Da Nang', 'danang']) await expect({ location }, daNang);
+  await expect({ location: 'san van dong da nang' }, daNang);
+  for (const search of ['Đà Nẵng', 'da nang', 'Danang', 'san van dong da nang']) {
+    const res = await request(`/events?${new URLSearchParams({ search, from: day, to: `${year}-06-16`, limit: '50' })}`);
+    assert.deepEqual(res.body.data.filter(e => e.title.startsWith(prefix)).map(e => e.title.slice(prefix.length + 1)).sort(), [...daNang].sort(), search);
+    console.log(`  ✅ ô tìm kiếm "${search}"`);
+    passed++;
+  }
   await expect({ from: `${year}-06-16` }, ['SPORTS']);
   const sameDay = categories.filter(c => c !== 'SPORTS');
   await expect({ to: day }, sameDay);

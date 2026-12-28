@@ -1,4 +1,5 @@
 import { EventCategory } from '@prisma/client';
+import { cityName } from './places';
 
 export interface EventFilters {
   category?: EventCategory;
@@ -33,7 +34,7 @@ function parsePrice(value: unknown): number | undefined {
 export function parseEventFilters(query: Record<string, unknown>): EventFilters {
   const category = typeof query.category === 'string' && Object.values(EventCategory).includes(query.category as EventCategory)
     ? query.category as EventCategory : undefined;
-  const location = typeof query.location === 'string' ? query.location.trim().slice(0, 100) || undefined : undefined;
+  const location = typeof query.location === 'string' ? cityName(query.location.trim().slice(0, 100)) || undefined : undefined;
   let from = parseDate(query.from, false);
   let to = parseDate(query.to, true);
   if (from && to && from > to) { from = undefined; to = undefined; }
