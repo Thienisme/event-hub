@@ -59,7 +59,8 @@ const faqIds = z.array(z.string()).transform(ids =>
 
 /** Kết quả hiểu một câu hỏi. `help` với `faq` rỗng: hỏi về EventHub nhưng tài liệu chưa có. */
 export const understandingSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('search'), criteria: criteriaSchema }),
+  /** `unsure`: bản từ khoá không nhận ra điều kiện nào trong câu, chỉ thấy khách nói tới sự kiện. */
+  z.object({ kind: z.literal('search'), criteria: criteriaSchema, unsure: z.boolean().optional() }),
   z.object({ kind: z.literal('event'), name: eventNameSchema, categories: z.array(z.enum(EventCategory)).default([]) }),
   z.object({ kind: z.literal('help'), faq: faqIds }),
   z.object({ kind: z.literal('about') }),
@@ -227,6 +228,15 @@ const KEYWORD_CATEGORIES: Array<[RegExp, EventCategory, string?]> = [
   [/\b(le hoi|hoi cho)\b/, 'FESTIVAL'],
   [/\b(am thuc|an uong|do an)\b/, 'FOOD', 'ẩm thực'],
 ];
+/** Cách nói về sự kiện đã qua. Nhóm sau còn dùng cho vé, đơn ("đặt vé xong rồi") nên phải đi cùng chữ "sự kiện". */
+const PAST = /\b(da|vua) (ket thuc|dien ra|qua)\b/;
+const PAST_EVENT = /(?<!\b(sap|chua|khong|dung|so) (bi )?)\b(het han|bo lo|lo mat|bi lo|xong roi|da xong|ket thuc roi|qua roi)\b|\bsu kien (da )?cu\b(?! the\b)/;
+const isPast = (text: string) => PAST.test(text) || (/\bsu kien\b/.test(text) && PAST_EVENT.test(text));
+
+/** Từ đệm trong câu hỏi chung ("có sự kiện nào hay không"). Còn từ khác nghĩa là khách nói thêm điều chưa hiểu. */
+const FILLER = new Set(('su kien co gi nao khong ko k hay vui moi cac nhung tat ca toan bo danh sach xem tim kiem cho toi minh em anh ban di voi nhe a the vay '
+  + 'dang sap toi dien ra hien tai gio bay nay o day la duoc muon can hoi ve va con thi event eventhub').split(' '));
+
 export function keywordCriteria(message: string, today: string): SearchCriteria | null {
   const text = plain(message);
   const matched = KEYWORD_CATEGORIES.filter(([pattern]) => pattern.test(text));
@@ -265,7 +275,7 @@ export function keywordCriteria(message: string, today: string): SearchCriteria 
     maxPrice: /\bmien phi\b/.test(text) ? 0 : price(/\bduoi (\d[\d.,]*)\s*(k|nghin|ngan|trieu|tr|dong|vnd|d)?\b/),
     sort: /\bre nhat\b/.test(text) ? 'cheapest' : /\bcon nhieu ve\b/.test(text) ? 'available'
       : /\b(hot|noi bat|ban chay)\b/.test(text) ? 'popular' : 'soonest',
-    past: /\b(da|vua) (ket thuc|dien ra|qua)\b/.test(text),
+    past: isPast(text),
   });
   return describeCriteria(criteria) || criteria.sort !== 'soonest' || /\bsu kien\b/.test(text) ? criteria : null;
 }
@@ -278,7 +288,9 @@ export function understandByKeywords(message: string, today = vietnamToday()): U
     .reduce((a, b) => (b.length > a.length ? b : a));
   if (best.length > 0) return { kind: 'help', faq: [best.id] };
   const criteria = keywordCriteria(message, today);
-  return criteria ? { kind: 'search', criteria } : { kind: 'other' };
+  if (!criteria) return { kind: 'other' };
+  const unsure = !criteriaFilters(criteria).length && wordsOf(message).some(word => !FILLER.has(word));
+  return { kind: 'search', criteria, ...(unsure ? { unsure } : {}) };
 }
 
 export async function understandQuestion(message: string, previous: SearchCriteria | null): Promise<Understanding> {
