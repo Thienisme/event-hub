@@ -9,7 +9,9 @@ Khách hỏi bằng câu thường ("cuối tuần này ở Đà Nẵng có gì 
 3. Server kiểm lại tiêu chí bằng zod, tự truy vấn database và tự viết câu trả lời.
 4. Câu trùng trong ngày dùng lại tiêu chí đã nhớ trong Redis (`assistantCache.ts`, tối đa 24 giờ), không gọi AI và không tính lượt. Khoá là mã băm của câu hỏi, chỉ lưu tiêu chí; giá và số vé vẫn đọc database.
 5. Gemini lỗi 5xx hoặc rớt mạng thì thử lại một lần, tổng cộng vẫn tối đa 8 giây. Lỗi 429 không thử lại. AI vẫn bận, hết lượt hoặc từ chối câu hỏi thì tìm theo từ khoá (`keywordCriteria`) và nói rõ với khách. Từ khoá cũng không hiểu thì trả 503 (422 nếu bị Google chặn).
-6. Không có kết quả thì nới giá, rồi ngày, rồi từ khoá (`relaxCriteria`), và nói rõ đã bỏ điều kiện nào.
+6. Không có kết quả thì nói thẳng là không có và nhắc lại điều khách tìm (`describeNoMatch`), rồi nới giá, ngày, từ khoá (`relaxCriteria`). Có kết quả theo danh mục nhưng không sự kiện nào mang tên khách hỏi ("concert Sơn Tùng") thì cũng nói rõ (`describeMissingName`).
+7. Câu trả lời kèm `filters`: từng điều kiện đang lọc. Bấm × gọi `POST /api/chat/filters` `{ criteria, remove }`, server bỏ điều kiện đó rồi tìm lại, **không gọi AI và không tính lượt**.
+8. Câu chỉ có chào hoặc cảm ơn được đáp ngay (`smallTalkReply`), cũng không gọi AI.
 
 `GET /api/chat/status` trả `{ enabled, mock }`; `enabled: false` thì giao diện ẩn nút.
 

@@ -2,7 +2,7 @@ import { DEMO_ACCOUNTS } from '../config/demo';
 import { z } from 'zod';
 import { Prisma } from '@prisma/client';
 import { UPLOADED_IMAGE_PATH } from './storage';
-import { criteriaSchema } from './eventAssistant';
+import { criteriaSchema, FILTER_KEYS } from './eventAssistant';
 
 /** URL banner hợp lệ: http(s) tuyệt đối, hoặc đường dẫn ảnh đã tải lên server. */
 const isValidBannerUrl = (value: string): boolean => {
@@ -426,4 +426,9 @@ export const chatSchema = z.object({
     .min(2, 'Câu hỏi quá ngắn!').max(300, 'Câu hỏi tối đa 300 ký tự!'),
   // Tiêu chí lượt trước do client giữ; sai định dạng thì coi như không có.
   previous: criteriaSchema.nullable().catch(null).default(null),
+});
+
+export const chatFilterSchema = z.object({
+  criteria: criteriaSchema,
+  remove: z.enum(FILTER_KEYS, { error: 'Điều kiện cần bỏ không hợp lệ!' }),
 });

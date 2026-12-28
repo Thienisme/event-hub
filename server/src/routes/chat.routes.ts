@@ -1,7 +1,7 @@
 import { Router } from 'express';
-import { askAssistant, getChatStatus, recallSameQuestion, requireAssistant } from '../controllers/chat.controller';
+import { askAssistant, getChatStatus, recallSameQuestion, removeFilter, requireAssistant } from '../controllers/chat.controller';
 import { chatDailyLimiter, chatIpDailyLimiter, chatIpLimiter } from '../middlewares/rateLimit.middleware';
-import { chatSchema, validateBody } from '../utils/validation';
+import { chatFilterSchema, chatSchema, validateBody } from '../utils/validation';
 
 const router = Router();
 
@@ -12,5 +12,7 @@ router.post(
   '/', requireAssistant, validateBody(chatSchema), chatIpLimiter,
   recallSameQuestion, chatIpDailyLimiter, chatDailyLimiter, askAssistant,
 );
+// Không gọi AI nên chỉ chịu trần chung của API.
+router.post('/filters', requireAssistant, validateBody(chatFilterSchema), removeFilter);
 
 export default router;

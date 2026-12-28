@@ -6,8 +6,9 @@ import { AppError, handleControllerError } from '../utils/errors';
 import { parseEventFilters } from '../utils/eventFilters';
 import { answerKey, recallAnswer, rememberAnswer } from '../utils/assistantCache';
 import {
-  describeCriteria, faqAnswers, locationNames, relaxCriteria, understandByKeywords, understandQuestion,
-  type SearchCriteria, type Understanding,
+  criteriaFilters, describeCriteria, describeMissingName, describeNoMatch, faqAnswers, locationNames, relaxCriteria,
+  smallTalkReply, understandByKeywords, understandQuestion, withoutFilter,
+  type FilterKey, type SearchCriteria, type Understanding,
 } from '../utils/eventAssistant';
 
 const MAX_RESULTS = 5;
@@ -57,6 +58,7 @@ async function searchEvents(criteria: SearchCriteria) {
 
   return {
     total: events.length,
+    missingName: describeMissingName(criteria, events.map(event => event.title)),
     events: events.slice(0, MAX_RESULTS).map(({ ticketTypes, ...event }) => ({
       ...event,
       minPrice: minPriceOf({ ticketTypes }),
@@ -70,13 +72,17 @@ export const getChatStatus = (_req: Request, res: Response) => {
   return res.json({ enabled: provider !== 'off', mock: provider === 'mock' });
 };
 
-/** Đứng trước hạn mức AI: câu đã có người hỏi hôm nay thì không tốn lượt. */
+const NO_EVENTS = { criteria: null, summary: '', filters: [], events: [], total: 0 };
+
+/** Đứng trước hạn mức AI: câu chào và câu đã có người hỏi hôm nay thì không tốn lượt. */
 export const recallSameQuestion = async (req: Request, res: Response, next: NextFunction) => {
+  const smallTalk = smallTalkReply(req.body.message);
+  if (smallTalk) return res.json({ reply: smallTalk, ...NO_EVENTS });
   if (aiProvider() === 'gemini') {
     res.locals.answerKey = answerKey(req.body.message, req.body.previous);
     res.locals.recalled = await recallAnswer(res.locals.answerKey);
   }
-  next();
+  return next();
 };
 
 const AI_BUSY = 'Trợ lý AI đang bận hoặc đã hết lượt hôm nay';
@@ -106,53 +112,56 @@ async function readQuestion(message: string, previous: SearchCriteria | null, lo
   return { understood, notice };
 }
 
+/** Tìm theo tiêu chí và viết câu trả lời. Không có kết quả thì nói rõ, rồi nới dần từng điều kiện. */
+async function answerSearch(criteria: SearchCriteria, notice = '') {
+  const understood = { criteria, summary: describeCriteria(criteria), filters: criteriaFilters(criteria) };
+  const { missingName, ...exact } = await searchEvents(criteria);
+  if (exact.total > 0) {
+    const count = exact.total > exact.events.length
+      ? `Có ${exact.total} sự kiện phù hợp, đây là ${exact.events.length} sự kiện đầu tiên.`
+      : `Có ${exact.total} sự kiện phù hợp.`;
+    return { reply: notice + (missingName || count), ...understood, ...exact };
+  }
+  const noMatch = describeNoMatch(criteria);
+  for (const relaxed of relaxCriteria(criteria)) {
+    const { missingName: _, ...found } = await searchEvents(relaxed.criteria);
+    if (found.total > 0) return { reply: `${notice}${noMatch} ${relaxed.offer}`, ...understood, ...found };
+  }
+  const advice = understood.summary ? ' Bạn thử bỏ bớt điều kiện, hoặc tìm nơi khác, loại khác nhé.' : '';
+  return { reply: `${notice}${noMatch}${advice}`, ...understood, ...exact };
+}
+
 export const askAssistant = async (req: Request, res: Response) => {
   try {
     const { message, previous } = req.body as { message: string; previous: SearchCriteria | null };
     const { understood, notice } = await readQuestion(message, previous, res.locals);
-    const noEvents = { criteria: null, summary: '', events: [], total: 0 };
     if (understood.kind === 'help') {
       const answers = faqAnswers(understood.faq);
       return res.json({
         reply: answers.length ? notice.trim()
           : 'Mình chưa có thông tin về việc này. Bạn xem thêm ở trang Câu hỏi thường gặp nhé.',
-        answers, ...noEvents,
+        answers, ...NO_EVENTS,
       });
     }
     if (understood.kind === 'other') {
       return res.json({
         reply: 'Mình chỉ giúp tìm sự kiện và giải đáp cách dùng EventHub. Bạn thử hỏi “triển lãm ở Huế dưới 100k” hoặc “có được hoàn tiền không”.',
-        ...noEvents,
+        ...NO_EVENTS,
       });
     }
-    const { criteria } = understood;
-
-    const exact = await searchEvents(criteria);
-    if (exact.total > 0) {
-      return res.json({
-        reply: notice + (exact.total > exact.events.length
-          ? `Có ${exact.total} sự kiện phù hợp, đây là ${exact.events.length} sự kiện đầu tiên.`
-          : `Có ${exact.total} sự kiện phù hợp.`),
-        criteria, summary: describeCriteria(criteria), ...exact,
-      });
-    }
-
-    // Không có kết quả: nới dần và nói rõ đã bỏ điều kiện nào.
-    for (const relaxed of relaxCriteria(criteria)) {
-      const found = await searchEvents(relaxed.criteria);
-      if (found.total > 0) {
-        return res.json({
-          reply: `${notice}Chưa có sự kiện nào khớp hết yêu cầu. Bỏ điều kiện ${relaxed.dropped} thì có:`,
-          criteria, summary: describeCriteria(criteria), ...found,
-        });
-      }
-    }
-    return res.json({
-      reply: `${notice}Chưa có sự kiện nào phù hợp. Bạn thử nơi khác hoặc loại sự kiện khác nhé.`,
-      criteria, summary: describeCriteria(criteria), ...exact,
-    });
+    return res.json(await answerSearch(understood.criteria, notice));
   } catch (error) {
     return handleControllerError(res, 'askAssistant', error);
+  }
+};
+
+/** Bỏ một điều kiện đang lọc rồi tìm lại. Đã có sẵn tiêu chí nên không gọi AI. */
+export const removeFilter = async (req: Request, res: Response) => {
+  try {
+    const { criteria, remove } = req.body as { criteria: SearchCriteria; remove: FilterKey };
+    return res.json(await answerSearch(withoutFilter(criteria, remove)));
+  } catch (error) {
+    return handleControllerError(res, 'removeFilter', error);
   }
 };
 
