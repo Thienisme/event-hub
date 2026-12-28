@@ -32,7 +32,7 @@ export const criteriaSchema = z.object({
   keywords: z.array(z.string().trim().min(2).max(40)).max(5).default([]),
   /** Từ khoá chỉ là dịp hoặc đối tượng (hẹn hò, trẻ em), không phải tên riêng: bỏ được trước khi đổi ngày. */
   theme: z.boolean().default(false),
-  location: z.string().trim().max(100).nullable().default(null).transform(value => value || null),
+  location: z.string().trim().max(100).nullable().default(null).transform(value => (value ? cityName(value) : null)),
   from: dateField,
   to: dateField,
   minPrice: priceField,
@@ -224,9 +224,9 @@ const KEYWORD_CATEGORIES: Array<[RegExp, EventCategory, string?]> = [
   [/\b(am thuc|an uong|do an)\b/, 'FOOD', 'ẩm thực'],
 ];
 const KEYWORD_LOCATIONS: Array<[RegExp, string]> = [
-  [/\bha noi\b/, 'Hà Nội'], [/\bda nang\b/, 'Đà Nẵng'], [/\bhue\b/, 'Huế'], [/\bnha trang\b/, 'Nha Trang'],
-  [/\bda lat\b/, 'Đà Lạt'], [/\bcan tho\b/, 'Cần Thơ'], [/\bhai phong\b/, 'Hải Phòng'],
-  [/\b(sai gon|ho chi minh|hcm|tphcm)\b/, 'TP.HCM'],
+  [/\bha ?noi\b/, 'Hà Nội'], [/\bda ?nang\b/, 'Đà Nẵng'], [/\bhue\b/, 'Huế'], [/\bnha ?trang\b/, 'Nha Trang'],
+  [/\bda ?lat\b/, 'Đà Lạt'], [/\bcan ?tho\b/, 'Cần Thơ'], [/\bhai ?phong\b/, 'Hải Phòng'],
+  [/\b(sai ?gon|ho ?chi ?minh|hcm|tphcm)\b/, 'TP.HCM'],
 ];
 
 export function keywordCriteria(message: string, today: string): SearchCriteria | null {
@@ -317,11 +317,23 @@ export function relaxCriteria(criteria: SearchCriteria): Array<{ offer: string; 
 // Diễn giải tiêu chí
 // ---------------------------------------------------------------------------
 
+/** Tên thành phố gõ không dấu hoặc viết liền ("Da Nang", "Danang city") thành tên chuẩn; nơi khác giữ nguyên. */
+function cityName(location: string): string {
+  if (location.toLowerCase() !== plain(location)) return location;
+  const name = plain(location).replace(/\b(city|thanh pho|tp)\b/g, '').trim();
+  return KEYWORD_LOCATIONS.find(([pattern]) => name.replace(pattern, '') === '')?.[1] ?? location;
+}
+
 const HCM_NAMES = ['TP.HCM', 'TP. HCM', 'TP HCM', 'TPHCM', 'Hồ Chí Minh', 'Sài Gòn'];
 
-/** TP.HCM được ghi nhiều kiểu trong địa chỉ sự kiện, nên phải tìm theo mọi cách viết. */
+/**
+ * Mọi cách viết cần tìm của một nơi. TP.HCM được ghi nhiều kiểu trong địa chỉ sự kiện.
+ * MySQL bỏ qua dấu nhưng coi "đ" khác "d", nên "Dak Lak" phải tìm thêm "Đak Lak".
+ */
 export const locationNames = (location: string): string[] =>
-  /^(tp|thanhpho)?(hcm|hochiminh|saigon)$/.test(plain(location).replace(/[^a-z]/g, '')) ? HCM_NAMES : [location];
+  /^(tp|thanhpho)?(hcm|hochiminh|saigon)$/.test(plain(location).replace(/[^a-z]/g, '')) ? HCM_NAMES
+    : location.toLowerCase() === plain(location) && /\bd/i.test(location) ? [location, location.replace(/\bd/gi, 'đ')]
+    : [location];
 
 const dayLabel = (day: string) => day.split('-').reverse().join('/');
 const categoryList = (items: EventCategory[]) => items.map(category => CATEGORY_LABELS[category]).join(', ');

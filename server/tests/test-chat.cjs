@@ -69,6 +69,14 @@ async function unitTests() {
   await check('TP.HCM khớp mọi cách viết, nơi khác giữ nguyên', () => {
     for (const name of ['TP.HCM', 'Sài Gòn', 'Thành phố Hồ Chí Minh', 'hcm']) assert.ok(locationNames(name).length > 1, name);
     assert.deepEqual(locationNames('Huế'), ['Huế']);
+    assert.deepEqual(locationNames('Đà Nẵng'), ['Đà Nẵng']);
+    assert.deepEqual(locationNames('Dak Lak'), ['Dak Lak', 'đak Lak']);
+  });
+  await check('tên thành phố không dấu hoặc viết liền đổi về tên chuẩn', () => {
+    const place = location => criteriaSchema.parse({ location }).location;
+    for (const name of ['Da Nang', 'da nang', 'Danang', 'Da Nang City']) assert.equal(place(name), 'Đà Nẵng', name);
+    assert.deepEqual(['Dalat', 'Hanoi', 'Hue', 'Saigon', 'Sài Gòn', 'Dak Lak', 'Nhà hát Lớn', '', null].map(place),
+      ['Đà Lạt', 'Hà Nội', 'Huế', 'TP.HCM', 'Sài Gòn', 'Dak Lak', 'Nhà hát Lớn', null, null]);
   });
   await check('tiêu chí đảo khoảng ngược, từ chối ngày và danh mục sai', () => {
     const value = criteriaSchema.parse({ from: '2027-01-05', to: '2027-01-01', minPrice: 9, maxPrice: 1 });
@@ -416,6 +424,11 @@ async function apiTests() {
     const removed = await removeFilter({ criteria: body.criteria, remove: 'price' });
     assert.deepEqual([removed.status, removed.body.reply, removed.body.total], [200, 'Có 2 sự kiện phù hợp.', 2]);
     assert.deepEqual(removed.body.filters.map(item => item.key), ['topic', 'location']);
+  });
+  await check('nơi gõ không dấu vẫn tìm được chữ Đ', async () => {
+    await create('Đại ngàn', 100000, { data: { location: `Đắk Lắk ${stamp}` } });
+    const { body } = await removeFilter({ criteria: { location: `Dak Lak ${stamp}`, maxPrice: 1 }, remove: 'price' });
+    assert.deepEqual(titles(body), ['Đại ngàn']);
   });
   await check('bỏ điều kiện với dữ liệu sai trả 400', async () => {
     for (const body of [{}, { criteria: {}, remove: 'x' }, { criteria: { from: 'x' }, remove: 'price' }]) assert.equal((await removeFilter(body)).status, 400);

@@ -33,7 +33,7 @@ const conversations = [
   [['đặt giúp mình 2 vé đêm jazz', event]],
   [['đơn hàng của tôi đâu rồi', ({ answers }) => answers?.length ? '' : 'Thiếu câu trả lời hỏi đáp']],
   [['chào bạn', ({ reply }) => reply.startsWith('Chào bạn') ? '' : 'Thiếu lời chào']],
-  [['any music events in Da Nang?', search(c => c.categories?.includes('MUSIC') && c.location, 'Thiếu âm nhạc hoặc nơi')]],
+  [['any music events in Da Nang?', search(c => c.categories?.includes('MUSIC') && c.location === 'Đà Nẵng', 'Thiếu âm nhạc hoặc nơi chưa về tên chuẩn')]],
   [['không thích nhạc, có gì khác ở Huế không', search(c =>
     c.excludeCategories?.includes('MUSIC') && c.categories?.length === 0 && /Huế/i.test(c.location), 'Sai loại trừ hoặc nơi')]],
 ];
