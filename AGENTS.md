@@ -186,6 +186,8 @@ Chi tiết và cách test ở `docs/PAYMENTS.md`. Những điều không đượ
 
 Khi bật `DEMO_LOGIN_ENABLED=true`, tài khoản `@eventhub.demo` bị che email ngoài miền demo. Route ghi mới qua `authenticate` mặc định bị chặn với tài khoản demo. Muốn cho phép thì thêm đúng phương thức và đường dẫn vào danh sách trong `demoGuard.ts`. Riêng `quantri@eventhub.demo` luôn chỉ đọc, kể cả khi tắt cờ, và không tính vào số admin hoạt động. Sự kiện do tài khoản demo tạo có `isSandbox = true`: **mọi truy vấn danh sách công khai phải lọc `isSandbox: false`**, và tài khoản demo chỉ sửa được sự kiện có nhãn này.
 
+`DEMO_AUTO_EVENTS=true` cho `jobs/demoEvents.job.ts` mỗi ngày mở lượt mới của sự kiện mẫu đã qua ngày; chỉ thêm, không sửa hay xoá dữ liệu cũ. Test `npm run test:demo-events`.
+
 ### Xác thực và phân quyền
 
 - `authenticate` gán `req.user.currentRole` từ database (qua cache). **Kiểm tra quyền bằng `currentRole`, không dùng `role` trong JWT** vì role trong token là bản sao tại thời điểm cấp.

@@ -64,6 +64,9 @@ services:
       # Cho phép chọn vai trò demo trên trang đăng nhập.
       - key: DEMO_LOGIN_ENABLED
         value: "true"
+      # Mỗi ngày tự mở lượt mới cho sự kiện mẫu đã qua ngày
+      - key: DEMO_AUTO_EVENTS
+        value: "true"
       - key: NODE_ENV
         value: production
       - key: TRUST_PROXY

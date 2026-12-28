@@ -53,6 +53,7 @@ const SUITES = [
   ['test:password-reset', 'test-password-reset.cjs'],
   ['test:ticket-email', 'test-ticket-email.cjs'],
   ['test:refresh-token', 'test-refresh-token.cjs'],
+  ['test:demo-events', 'test-demo-events.cjs'],
   ['test:demo-login', 'test-demo-login.cjs'],
   ['test:rate-limit-redis', 'test-rate-limit-redis.cjs'],
 ];

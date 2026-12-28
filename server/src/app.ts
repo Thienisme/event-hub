@@ -32,6 +32,7 @@ import uploadRoutes from './routes/upload.routes';
 import { UPLOAD_DIR, STORAGE_DRIVER, ensureUploadDir, readResizedImage, readStoredImage } from './utils/storage';
 import { startEventReminderJob } from './jobs/eventReminder.job';
 import { startRefreshTokenCleanupJob } from './jobs/refreshTokenCleanup.job';
+import { startDemoEventsJob } from './jobs/demoEvents.job';
 import { startExpireOrdersJob } from './jobs/expireOrders.job';
 import { errorMiddleware, isClientAbort, logUnexpectedError, mapPrismaError } from './utils/errors';
 import { parseAllowedOrigins } from './utils/cors';
@@ -317,6 +318,7 @@ const server = app.listen(PORT, () => {
   startExpireOrdersJob();
   startEventReminderJob();
   startRefreshTokenCleanupJob();
+  startDemoEventsJob();
 });
 
 /**
