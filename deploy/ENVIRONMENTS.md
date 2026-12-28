@@ -44,6 +44,7 @@ Service `eventhub` → **Environment**. 🔒 là bí mật: chỉ nằm trên Re
 | `SENTRY_DSN` | DSN dùng chung cho server và bản build Vue. Để trống thì tắt Sentry | Tự đặt (`sync: false`) |
 | `CF_BEACON_TOKEN` | Token Cloudflare Web Analytics (dash.cloudflare.com → Web Analytics). Dùng lúc build Vue và để server mở CSP. Không bí mật (nằm công khai trong trang). Để trống thì không đếm lượt truy cập | Tự đặt (`sync: false`) |
 | `DEMO_LOGIN_ENABLED` | `true` bật [đăng nhập nhanh demo](../docs/DEMO-LOGIN.md), mặc định tắt | `render.yaml` |
+| `DEMO_AUTO_EVENTS` | `true` thì mỗi ngày tự mở lượt mới cho [sự kiện mẫu](../docs/DEMO-LOGIN.md#sự-kiện-mẫu-luôn-mới) đã qua ngày, mặc định tắt | `render.yaml` |
 | `NODE_ENV` | `production` | `render.yaml` |
 | `TRUST_PROXY` | `1` (sau proxy của Render) | `render.yaml` |
 | `TZ` | `Asia/Ho_Chi_Minh` | `render.yaml` |

@@ -1,5 +1,7 @@
 export const DEMO_DOMAIN = '@eventhub.demo';
 export const DEMO_ADMIN_EMAIL = 'quantri' + DEMO_DOMAIN;
+/** Tự mở sự kiện mẫu mới để web demo không trống dần (jobs/demoEvents.job.ts). */
+export const isAutoDemoEventsEnabled = () => process.env.DEMO_AUTO_EVENTS === 'true';
 export const isDemoLoginEnabled = () => process.env.DEMO_LOGIN_ENABLED === 'true';
 
 export const DEMO_ACCOUNTS = [

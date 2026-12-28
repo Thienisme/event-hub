@@ -28,3 +28,9 @@ Khi bật cờ, mọi tài khoản đuôi `@eventhub.demo` được che email ng
 Sự kiện tạo bằng tài khoản demo được đánh dấu `isSandbox`: hiện trong **Sự kiện của tôi** nhưng không xuất hiện ở trang chủ, tìm kiếm, danh mục; ai có link vẫn mở được. Tài khoản demo chỉ sửa được các sự kiện này, không sửa được sự kiện mẫu. Nhãn này giữ nguyên khi tắt cờ.
 
 Mặc định chặn các thao tác ghi còn lại, gồm đổi hồ sơ, đổi mật khẩu, đăng xuất mọi thiết bị, gửi email hàng loạt, sửa thành viên hoặc nhân viên, huỷ và xoá sự kiện. Quản trị demo không được ghi và chỉ tìm người dùng theo tên. Hệ thống luôn chặn đăng ký miền demo và bỏ qua thư Brevo gửi tới miền này.
+
+## Sự kiện mẫu luôn mới
+
+Đặt `DEMO_AUTO_EVENTS=true` thì server kiểm tra lúc khởi động và mỗi ngày một lần (`server/src/jobs/demoEvents.job.ts`). Sự kiện mẫu nào trong danh sách không còn lượt sắp diễn ra thì được mở lượt mới trong khoảng 60 ngày tới, chép nội dung, ảnh, loại vé, mã giảm giá công khai và nhân viên soát vé từ lượt gần nhất. Vé về đủ số lượng ban đầu.
+
+Chỉ thêm sự kiện, không sửa hay xoá sự kiện và đơn hàng cũ. Database chưa có sự kiện mẫu thì không tạo gì: chạy `seed:demo` hoặc `seed:more` trước. Khoá Redis `demo-events:lock` giữ cho hai server chạy song song lúc deploy không tạo trùng.

@@ -55,6 +55,7 @@
     "test:organizations": "node tests/test-organizations.cjs",
     "test:dashboard": "node tests/test-dashboard.cjs",
     "test:refresh-token": "node tests/test-refresh-token.cjs",
+    "test:demo-events": "node tests/test-demo-events.cjs",
     "test:demo-login": "node tests/test-demo-login.cjs",
     "test:rate-limit-redis": "node tests/test-rate-limit-redis.cjs",
     "test:all": "node tests/run-all-tests.cjs",
