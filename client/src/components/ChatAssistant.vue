@@ -41,6 +41,8 @@ const followUps = computed(() => {
   }
   // Vừa xem chi tiết một sự kiện thì không có danh sách nào để lọc tiếp.
   if (chat.mock || !count || (count === 1 && !answer.filters?.length)) return [];
+  // Các câu gợi ý đều nói về mua vé, không hợp với sự kiện đã kết thúc.
+  if (answer.filters?.some(filter => filter.key === 'past')) return [];
   // Điều kiện nào đang lọc rồi thì gợi ý lại không đổi gì.
   return FOLLOW_UPS.filter(item => !answer.filters?.some(filter => filter.key === item.filter) && (!item.needsMany || count > 1))
     .map(item => item.text);
@@ -51,6 +53,22 @@ const savedTime = computed(() => chat.restored && new Date(chat.restored.savedAt
   hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'numeric',
 }));
 const visible = computed(() => chat.enabled && PAGES.has(String(route.name)));
+// Tin mới hiện dần, tin đã có lúc mở khung thì hiện luôn.
+const seenId = ref(0);
+const isFresh = (id: number) => id > seenId.value;
+const revealAfter = (index: number) => ({ animationDelay: `${80 + index * 50}ms`, animationFillMode: 'backwards' });
+const REVEAL = 'duration-200 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2';
+
+// Gemini có lúc mất vài giây: báo vẫn đang chạy để khách không tưởng bị treo.
+const slow = ref(false);
+let slowTimer: ReturnType<typeof setTimeout> | undefined;
+watch(() => chat.busy, busy => {
+  clearTimeout(slowTimer);
+  slow.value = false;
+  if (busy) slowTimer = setTimeout(() => { slow.value = true; }, 2_000);
+});
+onBeforeUnmount(() => clearTimeout(slowTimer));
+
 const canSend = computed(() => !chat.busy && draft.value.trim().length >= 2);
 
 // Điện thoại: khung phủ kín màn hình, nên khoá cuộn trang phía sau.
@@ -77,6 +95,7 @@ function keepFocus(event: KeyboardEvent) {
   (event.shiftKey ? items.at(-1) : items[0])?.focus();
 }
 async function openPanel() {
+  seenId.value = chat.messages.at(-1)?.id ?? 0;
   open.value = true;
   await nextTick();
   focusPanel();
@@ -183,8 +202,7 @@ function restart() {
         <template v-for="message in chat.messages" :key="message.id">
           <div
             data-message
-            class="duration-200 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2"
-            :class="message.from === 'user' ? 'flex justify-end' : 'space-y-3'"
+            :class="[message.from === 'user' ? 'flex justify-end' : 'space-y-3', isFresh(message.id) && REVEAL]"
           >
             <p v-if="message.from === 'user'" class="max-w-[85%] break-words rounded-xl rounded-br-none bg-primary px-3.5 py-2 text-primary-foreground">
               <span class="sr-only">Bạn: </span>{{ message.text }}
@@ -207,7 +225,7 @@ function restart() {
                 <router-link :to="`/faq#${answer.id}`" class="mt-1.5 inline-flex items-center gap-1 py-1 text-sm font-medium underline underline-offset-4">Xem trong Câu hỏi thường gặp<ArrowUpRight class="size-4" aria-hidden="true" /></router-link>
               </div>
               <ul v-if="message.events?.length" class="space-y-3">
-                <li v-for="event in message.events" :key="event.id"><ChatEventTicket :event="event" :featured="message.events.length === 1" /></li>
+                <li v-for="(event, index) in message.events" :key="event.id" :class="isFresh(message.id) && REVEAL" :style="revealAfter(index)"><ChatEventTicket :event="event" :featured="message.events.length === 1" /></li>
               </ul>
             </template>
           </div>
@@ -216,15 +234,15 @@ function restart() {
           </p>
         </template>
 
-        <ul v-if="followUps.length" class="flex flex-wrap gap-2" aria-label="Hỏi tiếp">
+        <ul v-if="followUps.length" class="flex flex-wrap gap-2" :class="isFresh(chat.messages.at(-1)?.id ?? 0) && REVEAL" :style="revealAfter(chat.messages.at(-1)?.events?.length ?? 0)" aria-label="Hỏi tiếp">
           <li v-for="question in followUps" :key="question">
             <Button variant="outline" class="h-9 rounded-full px-3.5" @click="send(question)">{{ question }}</Button>
           </li>
         </ul>
 
         <div v-if="chat.busy" data-message class="flex w-fit items-center gap-1.5 py-2">
-          <span class="sr-only">Đang tìm…</span>
           <span v-for="dot in 3" :key="dot" class="size-2 rounded-full bg-muted-foreground motion-safe:animate-bounce" :style="{ animationDelay: `${(dot - 1) * 150}ms` }" aria-hidden="true" />
+          <span class="ml-1.5 text-sm text-muted-foreground">{{ slow ? 'Vẫn đang tìm, chờ chút nhé…' : 'Đang tìm…' }}</span>
         </div>
       </div>
 

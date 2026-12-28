@@ -18,7 +18,7 @@ import {
 } from '../utils/cache';
 import { parseEventFilters } from '../utils/eventFilters';
 import { parsePagination } from '../utils/pagination';
-import { locationNames, searchSpellings } from '../utils/places';
+import { locationWhere, searchSpellings } from '../utils/places';
 
 /** Giới hạn tham số của API danh sách công khai. */
 const MAX_SEARCH_LENGTH = 100;
@@ -164,7 +164,7 @@ export const getEvents = async (req: Request, res: Response) => {
           ...(search
             ? [{ OR: searchSpellings(search).flatMap(text => [{ title: { contains: text } }, { location: { contains: text } }]) }]
             : []),
-          ...(filters.location ? [{ OR: locationNames(filters.location).map(name => ({ location: { contains: name } })) }] : []),
+          ...(filters.location ? [locationWhere(filters.location)] : []),
         ],
       };
 

@@ -43,7 +43,7 @@ async function unitTests() {
     const found = keywordCriteria('Cuối tuần này ở Đà Nẵng có lễ hội nào dưới 500k?', '2026-12-23');
     assert.deepEqual(found, {
       categories: ['FESTIVAL'], excludeCategories: [], keywords: [], theme: false, location: 'Đà Nẵng', from: '2026-12-26', to: '2026-12-27',
-      minPrice: null, maxPrice: 500000, sort: 'soonest',
+      minPrice: null, maxPrice: 500000, sort: 'soonest', past: false,
     });
     assert.equal(keywordCriteria('triển lãm dưới 1,5 triệu', '2026-12-23').maxPrice, 1500000);
     assert.equal(keywordCriteria('triển lãm dưới 500.000đ', '2026-12-23').maxPrice, 500000);
@@ -133,6 +133,33 @@ async function unitTests() {
     assert.deepEqual(matchEventsByName('jazz xanh tím', rows), []);
     assert.deepEqual(matchEventsByName('đêm', rows), [rows[0]]);
     assert.deepEqual(matchEventsByName('đêm nhạc trịnh', [{ title: 'Đêm Nhạc Jazz' }]), []);
+  });
+  await check('tên gõ sai vẫn đoán được, từ ngắn hoặc khác hẳn thì không', () => {
+    const rows = ['Đêm Nhạc Trịnh', 'Lần Hẹn Hò Acoustic', 'Triển Lãm Lan'].map(title => ({ title }));
+    const guess = name => matchEventsByName(name, rows, { typo: true }).map(row => row.title);
+    assert.deepEqual(matchEventsByName('đêm nhạc trinhj', rows), []);
+    for (const name of ['đêm nhạc trinhj', 'nhạc trnih', 'nhac trnh']) assert.deepEqual(guess(name), ['Đêm Nhạc Trịnh'], name);
+    assert.deepEqual(guess('acuostik'), ['Lần Hẹn Hò Acoustic']);
+    for (const name of ['lat', 'đêm rock', 'kịch câm']) assert.deepEqual(guess(name), [], name);
+    assert.deepEqual(matchEventsByName('acoustic mùa đông', rows, { full: true }), []);
+  });
+  await check('hiểu sự kiện đã qua và bán chạy khi dùng từ khoá', () => {
+    const read = text => keywordCriteria(text, '2026-12-28');
+    assert.equal(read('sự kiện nào đã kết thúc rồi').past, true);
+    assert.deepEqual([read('tháng trước có gì').from, read('tháng trước có gì').to], ['2026-11-01', '2026-11-30']);
+    assert.deepEqual([read('tuần trước có gì').from, read('tuần trước có gì').to], ['2026-12-21', '2026-12-27']);
+    assert.equal(read('sự kiện nào hot nhất').sort, 'popular');
+    assert.equal(read('sự kiện ở Huế').past, false);
+    const past = criteriaSchema.parse({ past: true, from: '2026-11-01', to: '2026-11-30' });
+    assert.deepEqual(criteriaFilters(past).map(item => item.key), ['past', 'dates']);
+    assert.deepEqual(withoutFilter(past, 'past'), criteriaSchema.parse({}));
+    assert.equal(describeNoMatch(criteriaSchema.parse({ past: true, location: 'Huế' })), 'Không có sự kiện nào đã kết thúc ở Huế.');
+  });
+  await check('hỏi trợ lý là ai, giúp được gì thì tự giới thiệu', () => {
+    for (const text of ['bạn là ai', 'Bạn là ai vậy?', 'em tên gì', 'bạn là robot à', 'bạn giúp gì cho tôi', 'bạn giúp gì được cho tôi', 'bạn có thể làm gì', 'xin chào, bạn là ai'])
+      assert.match(smallTalkReply(text) ?? '', /^Mình là trợ lý tự động/, text);
+    for (const text of ['bạn có thể tìm lễ hội ở Huế không', 'em có thể làm gì ở Đà Nẵng', 'bạn giúp tôi đặt vé đêm jazz', 'ai được tạo sự kiện'])
+      assert.equal(smallTalkReply(text), null, text);
   });
   await check('bỏ từng điều kiện, các điều kiện khác giữ nguyên', () => {
     let value = criteriaSchema.parse({
@@ -314,6 +341,31 @@ async function quotaTests() {
       assert.ok(!('description' in body.events[0]));
       assert.ok(body.reply.endsWith(`tại ${location}.\n• Thường: miễn phí, hết vé\n• VIP: 500.000 đ, còn 12 vé`));
     });
+    await check('tên gõ sai thì hỏi lại, sự kiện đã kết thúc thì nói rõ, hỏi về trợ lý thì tự giới thiệu', async () => {
+      const word = `Zyx${stamp.replace(/[^a-z0-9]/gi, '')}qwv`;
+      const make = (title, days) => prisma.event.create({ data: {
+        slug: `chat-${randomUUID()}`, title, location: 'Nơi thử', organizerId: user.id, organizationId,
+        startTime: new Date(Date.now() + days * 86400000), endTime: new Date(Date.now() + days * 86400000 + 3600000),
+      } });
+      const answer = async (message, understood) => {
+        const key = answerKey(message, null);
+        await rememberAnswer(key, understood);
+        const { body } = await send(message);
+        await cacheClient.del(key);
+        return body;
+      };
+      await make(`${word} sắp`, 5);
+      const typo = await answer(`gõ sai ${stamp}`, { kind: 'event', name: word.slice(0, -1) });
+      assert.ok(typo.reply.startsWith(`Không có sự kiện nào tên đúng “${word.slice(0, -1)}”. Có phải bạn hỏi sự kiện này?\n${word} sắp:`), typo.reply);
+      const old = `Cũ${stamp.replace(/[^a-z0-9]/gi, '')}`;
+      await make(old, -40);
+      const recent = await make(old, -5);
+      const ended = await answer(`đã xong ${stamp}`, { kind: 'event', name: old });
+      assert.match(ended.reply, /đã kết thúc lúc/);
+      assert.deepEqual(ended.events.map(row => row.id), [recent.id]);
+      assert.match((await answer(`giới thiệu ${stamp}`, { kind: 'about' })).reply, /^Mình là trợ lý tự động/);
+      assert.equal(calls, 0);
+    });
     await check('tên không có thì gợi ý sự kiện cùng loại', async () => {
       const missing = `concert Vắng${stamp.replace('-', '')}`;
       const missingKey = answerKey(missing, null);
@@ -425,10 +477,39 @@ async function apiTests() {
     assert.deepEqual([removed.status, removed.body.reply, removed.body.total], [200, 'Có 2 sự kiện phù hợp.', 2]);
     assert.deepEqual(removed.body.filters.map(item => item.key), ['topic', 'location']);
   });
+  await check('sự kiện đã kết thúc chỉ hiện khi khách hỏi, bán chạy xếp theo số vé đã bán', async () => {
+    const past = (await ask({ message: 'kịch ở Cần Thơ đã kết thúc' })).body;
+    assert.deepEqual([past.reply, titles(past)], ['Có 1 sự kiện đã kết thúc.', ['Đã qua']]);
+    const range = (await removeFilter({ criteria: { location: 'Cần Thơ', categories: ['THEATER'], from: '2020-01-01', to: '2020-01-31' }, remove: 'price' })).body;
+    assert.match(range.reply, /^Không có sự kiện nào đã kết thúc thuộc loại Sân khấu ở Cần Thơ từ/);
+    assert.deepEqual(titles(range), ['Đã qua']);
+    const hot = (await ask({ message: 'kịch ở Cần Thơ hot nhất' })).body;
+    assert.deepEqual([hot.reply, titles(hot)], ['Có 2 sự kiện phù hợp, bán chạy nhất đứng đầu.', ['Rẻ', 'Đắt']]);
+    assert.ok(!('ticketTypes' in hot.events[0]));
+  });
   await check('nơi gõ không dấu vẫn tìm được chữ Đ', async () => {
     await create('Đại ngàn', 100000, { data: { location: `Đắk Lắk ${stamp}` } });
     const { body } = await removeFilter({ criteria: { location: `Dak Lak ${stamp}`, maxPrice: 1 }, remove: 'price' });
     assert.deepEqual(titles(body), ['Đại ngàn']);
+  });
+  await check('tên vùng đổi về tên chuẩn và tìm theo tỉnh thành ở cuối địa chỉ', async () => {
+    const place = location => criteriaSchema.parse({ location }).location;
+    assert.deepEqual(['Miền Trung', 'mien trung', 'Bắc Bộ', 'Tây Nam Bộ', 'miền Nam', 'Tây Nguyên'].map(place),
+      ['miền Trung', 'miền Trung', 'miền Bắc', 'miền Tây', 'miền Nam', 'Tây Nguyên']);
+    assert.equal(keywordCriteria('lễ hội ở miền Trung', '2026-12-28').location, 'miền Trung');
+    const title = `Vùng ${stamp}`;
+    for (const [name, location] of [['Huế', 'Phố đi bộ, Huế'], ['Đà Nẵng', 'Nhà hát, Đà Nẵng, Việt Nam'], ['HCM', '12 Điện Biên Phủ, Quận 3, TP.HCM'], ['Hà Nội', 'Đường Huế, Hà Nội'], ['Cần Thơ', 'Bến Ninh Kiều, Cần Thơ']])
+      await create(`${title} ${name}`, 100000, { data: { location } });
+    const inRegion = async region => {
+      const { body } = await removeFilter({ criteria: { location: region, keywords: [title], maxPrice: 1 }, remove: 'price' });
+      return body.events.map(event => event.title.slice(title.length + 1).split(' 1')[0]).sort();
+    };
+    assert.deepEqual(await inRegion('miền Trung'), ['Huế', 'Đà Nẵng'].sort());
+    assert.deepEqual(await inRegion('miền Bắc'), ['Hà Nội']);
+    assert.deepEqual(await inRegion('miền Nam'), ['Cần Thơ', 'HCM'].sort());
+    assert.deepEqual(await inRegion('miền Tây'), ['Cần Thơ']);
+    const list = await (await fetch(`${API}/events?${new URLSearchParams({ location: 'mien trung', search: title, limit: '50' })}`)).json();
+    assert.equal(list.data.length, 2);
   });
   await check('bỏ điều kiện với dữ liệu sai trả 400', async () => {
     for (const body of [{}, { criteria: {}, remove: 'x' }, { criteria: { from: 'x' }, remove: 'price' }]) assert.equal((await removeFilter(body)).status, 400);
