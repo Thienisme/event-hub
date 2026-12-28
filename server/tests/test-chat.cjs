@@ -12,7 +12,8 @@ const { FAQ_GROUPS } = require('../src/content/faq');
 const { randomUUID } = require('node:crypto');
 const prisma = require('../src/utils/prisma').default;
 const groups = require('./organization-fixtures.cjs').organizationFixtures(prisma);
-const { criteriaSchema, keywordCriteria, thisWeekend, understandQuestion, understandByKeywords, locationNames, relaxCriteria } = require('../src/utils/eventAssistant');
+const { criteriaSchema, keywordCriteria, thisWeekend, understandQuestion, understandByKeywords, locationNames, relaxCriteria,
+  criteriaFilters, withoutFilter, describeCriteria, describeNoMatch, describeMissingName, smallTalkReply } = require('../src/utils/eventAssistant');
 
 const { answerKey } = require('../src/utils/assistantCache');
 const { redisClient, cacheClient } = require('../src/config/redis');
@@ -23,8 +24,10 @@ const stamp = `${Date.now()}-${process.pid}`;
 let user;
 let passed = 0;
 const check = (name, run) => Promise.resolve(run()).then(() => { passed++; console.log(`  ✅ ${name}`); });
-async function ask(body) {
-  const res = await fetch(`${API}/chat`, {
+const ask = body => post('/chat', body);
+const removeFilter = body => post('/chat/filters', body);
+async function post(route, body) {
+  const res = await fetch(`${API}${route}`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
   });
   return { status: res.status, body: await res.json() };
@@ -90,12 +93,52 @@ async function unitTests() {
     assert.equal(kind('viết hộ tôi bài thơ'), 'other');
   });
   await check('nới giá, ngày rồi từ khoá; không bỏ từ khoá khi chẳng còn điều kiện nào', () => {
-    const dropped = value => relaxCriteria(criteriaSchema.parse(value)).map(item => item.dropped);
-    assert.deepEqual(dropped({ keywords: ['trẻ em'], from: '2027-01-02', maxPrice: 1 }), ['giá', 'ngày', 'giá và ngày', 'tên có “trẻ em”']);
+    const dropped = value => relaxCriteria(criteriaSchema.parse(value)).map(item => item.offer);
+    assert.deepEqual(dropped({ keywords: ['trẻ em'], from: '2027-01-02', maxPrice: 1 }), [
+      'Các sự kiện ở mức giá khác:', 'Các sự kiện vào ngày khác:', 'Các sự kiện ở ngày và mức giá khác:', 'Các sự kiện khác khớp những điều kiện còn lại:']);
+    assert.deepEqual(dropped({ maxPrice: 0 }), ['Các sự kiện có phí:']);
     assert.deepEqual(dropped({ keywords: ['trẻ em'] }), []);
     assert.deepEqual(dropped({ keywords: ['nhạc'], categories: ['MUSIC'], location: 'Huế' }), []);
     assert.deepEqual(relaxCriteria(criteriaSchema.parse({ keywords: ['trẻ em'], location: 'Huế' }))[0].criteria,
       criteriaSchema.parse({ location: 'Huế' }));
+  });
+  await check('bỏ từng điều kiện, các điều kiện khác giữ nguyên', () => {
+    let value = criteriaSchema.parse({
+      categories: ['MUSIC'], keywords: ['trịnh'], location: 'Huế', from: '2027-01-02', to: '2027-01-03', maxPrice: 0, sort: 'cheapest',
+    });
+    const keys = () => criteriaFilters(value).map(item => item.key);
+    assert.deepEqual(criteriaFilters(value).map(item => item.label),
+      ['Âm nhạc hoặc tên có “trịnh”', 'Huế', '02/01/2027 – 03/01/2027', 'miễn phí', 'rẻ nhất trước']);
+    assert.equal(describeCriteria(value), 'Âm nhạc hoặc tên có “trịnh” · Huế · 02/01/2027 – 03/01/2027 · miễn phí');
+    for (const key of ['topic', 'location', 'dates', 'price', 'sort']) {
+      const before = keys();
+      value = withoutFilter(value, key);
+      assert.deepEqual(keys(), before.filter(item => item !== key));
+    }
+    assert.deepEqual(value, criteriaSchema.parse({}));
+    assert.equal(describeCriteria(criteriaSchema.parse({ categories: ['MUSIC'], keywords: ['nhạc'] })), 'Âm nhạc');
+  });
+  await check('không có kết quả thì nhắc lại đúng điều khách tìm', () => {
+    const say = value => describeNoMatch(criteriaSchema.parse(value));
+    assert.equal(say({ maxPrice: 0, from: '2027-01-02', to: '2027-01-03' }), 'Không có sự kiện nào miễn phí từ 02/01/2027 đến 03/01/2027.');
+    assert.equal(say({ categories: ['FESTIVAL'], location: 'Huế', maxPrice: 50000 }), 'Không có sự kiện nào thuộc loại Lễ hội giá tối đa 50.000 đ ở Huế.');
+    assert.equal(say({ keywords: ['trẻ em'] }), 'Không có sự kiện nào có tên “trẻ em”.');
+    assert.equal(say({ categories: ['MUSIC'], keywords: ['nhạc'] }), 'Không có sự kiện nào thuộc loại Âm nhạc.');
+    assert.equal(say({}), 'Hiện chưa có sự kiện nào sắp diễn ra.');
+  });
+  await check('nói rõ khi không sự kiện nào mang tên khách hỏi', () => {
+    const say = (value, titles) => describeMissingName(criteriaSchema.parse(value), titles);
+    assert.equal(say({ categories: ['MUSIC'], keywords: ['Sơn Tùng'] }, ['Đêm Jazz']),
+      'Không có sự kiện nào có tên “Sơn Tùng”. Các sự kiện khác thuộc loại Âm nhạc:');
+    assert.equal(say({ categories: ['MUSIC'], keywords: ['trịnh'], location: 'Hà Nội' }, ['Đêm Jazz']),
+      'Không có sự kiện nào có tên “trịnh” ở Hà Nội. Các sự kiện khác thuộc loại Âm nhạc:');
+    assert.equal(say({ categories: ['MUSIC'], keywords: ['trịnh'] }, ['Đêm Jazz', 'Đêm Nhạc Trịnh']), '');
+    for (const word of ['nhạc', 'âm nhạc', 'concert']) assert.equal(say({ categories: ['MUSIC'], keywords: [word] }, ['Acoustic']), '', word);
+    assert.equal(say({ keywords: ['trẻ em'] }, []), '');
+  });
+  await check('câu chỉ chào hoặc cảm ơn được đáp ngay, câu có yêu cầu thì không', () => {
+    for (const text of ['Chào bạn', 'xin chào!', 'hello', 'Hi shop', 'Cảm ơn nhiều nhé', 'thank you']) assert.ok(smallTalkReply(text), text);
+    for (const text of ['chào, có lễ hội nào không', 'hi vọng có vé', 'Lễ hội chào năm mới', 'ảo thuật']) assert.equal(smallTalkReply(text), null, text);
   });
 }
 
@@ -210,6 +253,16 @@ async function quotaTests() {
       const ttl = await cacheClient.ttl(answerKey(`kịch miền tây ${stamp}`, null));
       assert.ok(ttl > 0 && ttl <= 86400);
     });
+    await check('câu chào và bỏ điều kiện không gọi AI, không tốn lượt', async () => {
+      const hello = await send('Chào bạn');
+      assert.match(hello.body.reply, /^Chào bạn!/);
+      const res = await saved.fetch(`http://127.0.0.1:${server.address().port}/chat/filters`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ criteria: { location: 'Huế', maxPrice: 0 }, remove: 'price' }),
+      });
+      assert.equal(res.status, 200);
+      assert.equal((await res.json()).summary, 'Huế');
+      assert.equal(calls, 1);
+    });
     await check('Google chặn câu hỏi thì tìm theo từ khoá và không nhớ', async () => {
       gemini = async () => new Response(JSON.stringify({ error: { code: 'prohibited_content' } }), { status: 400 });
       const { status, body } = await send(`kịch ở Cần Thơ ${stamp}`);
@@ -273,8 +326,15 @@ async function apiTests() {
   });
   await check('không có kết quả thì nới giá và nói rõ', async () => {
     const { body } = await ask({ message: 'kịch ở Cần Thơ dưới 50k' });
-    assert.match(body.reply, /Bỏ điều kiện giá/);
+    assert.equal(body.reply, 'Không có sự kiện nào thuộc loại Sân khấu giá tối đa 50.000 đ ở Cần Thơ. Các sự kiện ở mức giá khác:');
     assert.equal(body.total, 2);
+    assert.deepEqual(body.filters.map(item => item.key), ['topic', 'location', 'price']);
+    const removed = await removeFilter({ criteria: body.criteria, remove: 'price' });
+    assert.deepEqual([removed.status, removed.body.reply, removed.body.total], [200, 'Có 2 sự kiện phù hợp.', 2]);
+    assert.deepEqual(removed.body.filters.map(item => item.key), ['topic', 'location']);
+  });
+  await check('bỏ điều kiện với dữ liệu sai trả 400', async () => {
+    for (const body of [{}, { criteria: {}, remove: 'x' }, { criteria: { from: 'x' }, remove: 'price' }]) assert.equal((await removeFilter(body)).status, 400);
   });
   await check('hỏi quy định trả nguyên văn tài liệu', async () => {
     const { status: code, body } = await ask({ message: 'Có được hoàn tiền không?' });

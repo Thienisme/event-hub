@@ -16,6 +16,7 @@ export interface ChatEvent {
   minPrice: number | null;
   soldOut: boolean;
 }
+export interface ChatFilter { key: string; label: string }
 export interface ChatFaq { id: string; question: string; answer: string }
 interface ChatAnswer {
   /** Rỗng khi `answers` đã đủ trả lời. */
@@ -24,6 +25,8 @@ interface ChatAnswer {
   /** Tiêu chí server đã hiểu; client chỉ giữ để gửi lại cho câu hỏi nối tiếp. */
   criteria: unknown;
   summary: string;
+  /** Các điều kiện đang lọc, bỏ được từng cái. */
+  filters: ChatFilter[];
   events: ChatEvent[];
   total: number;
 }
@@ -32,6 +35,7 @@ export interface ChatMessage {
   from: 'user' | 'assistant';
   text: string;
   summary?: string;
+  filters?: ChatFilter[];
   answers?: ChatFaq[];
   events?: ChatEvent[];
 }
@@ -64,17 +68,25 @@ export const useChatStore = defineStore('chat', () => {
     }
   }
 
-  async function ask(text: string) {
+  const ask = (text: string) => exchange(text, '/chat', { message: text, previous: criteria });
+  /** Bấm × ở một điều kiện: tìm lại với phần còn lại, server không gọi AI. */
+  const removeFilter = (filter: ChatFilter) =>
+    exchange(`Bỏ điều kiện: ${filter.label}`, '/chat/filters', { criteria, remove: filter.key });
+
+  async function exchange(text: string, url: string, body: object) {
     if (busy.value) return;
     const current = conversation;
     messages.value.push({ id: nextId++, from: 'user', text });
     busy.value = true;
     try {
-      const { data } = await apiClient.post<ChatAnswer>('/chat', { message: text, previous: criteria });
+      const { data } = await apiClient.post<ChatAnswer>(url, body);
       if (current !== conversation) return;
       // Câu lạc đề không xoá ngữ cảnh đang tìm.
       if (data.criteria) criteria = data.criteria;
-      messages.value.push({ id: nextId++, from: 'assistant', text: data.reply, answers: data.answers, summary: data.summary, events: data.events });
+      messages.value.push({
+        id: nextId++, from: 'assistant', text: data.reply, answers: data.answers,
+        summary: data.summary, filters: data.filters, events: data.events,
+      });
       saveChatHistory(messages.value, criteria);
     } catch (error: any) {
       if (current !== conversation) return;
@@ -106,5 +118,5 @@ export const useChatStore = defineStore('chat', () => {
     if (event.key === CHAT_HISTORY_KEY && event.newValue === null) clearMessages();
   });
 
-  return { enabled, mock, messages, restored, busy, loadStatus, ask, reset };
+  return { enabled, mock, messages, restored, busy, loadStatus, ask, removeFilter, reset };
 });

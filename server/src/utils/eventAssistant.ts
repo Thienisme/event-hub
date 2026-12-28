@@ -271,8 +271,8 @@ export async function understandQuestion(message: string, previous: SearchCriter
 // Nới tiêu chí
 // ---------------------------------------------------------------------------
 
-/** Các cách nới khi không có kết quả, theo thứ tự thử: giá, ngày, cả hai, rồi tới từ khoá. */
-export function relaxCriteria(criteria: SearchCriteria): Array<{ dropped: string; criteria: SearchCriteria }> {
+/** Các cách nới khi không có kết quả, theo thứ tự thử: giá, ngày, cả hai, rồi tới từ khoá. `offer` giới thiệu kết quả sau khi nới. */
+export function relaxCriteria(criteria: SearchCriteria): Array<{ offer: string; criteria: SearchCriteria }> {
   const { categories, keywords, location } = criteria;
   const noPrice = { minPrice: null, maxPrice: null };
   const noDates = { from: null, to: null };
@@ -282,11 +282,13 @@ export function relaxCriteria(criteria: SearchCriteria): Array<{ dropped: string
   // sẽ ra toàn bộ sự kiện, không liên quan tới câu hỏi.
   const canDropKeywords = keywords.length > 0 && !categories.length && (location !== null || hasPrice || hasDates);
   return [
-    ...(hasPrice ? [{ dropped: 'giá', criteria: { ...criteria, ...noPrice } }] : []),
-    ...(hasDates ? [{ dropped: 'ngày', criteria: { ...criteria, ...noDates } }] : []),
-    ...(hasPrice && hasDates ? [{ dropped: 'giá và ngày', criteria: { ...criteria, ...noPrice, ...noDates } }] : []),
-    ...(canDropKeywords
-      ? [{ dropped: `tên có ${keywords.map(keyword => `“${keyword}”`).join(', ')}`, criteria: { ...criteria, keywords: [] } }] : []),
+    ...(hasPrice ? [{
+      offer: criteria.maxPrice === 0 ? 'Các sự kiện có phí:' : 'Các sự kiện ở mức giá khác:', criteria: { ...criteria, ...noPrice },
+    }] : []),
+    ...(hasDates ? [{ offer: 'Các sự kiện vào ngày khác:', criteria: { ...criteria, ...noDates } }] : []),
+    ...(hasPrice && hasDates
+      ? [{ offer: 'Các sự kiện ở ngày và mức giá khác:', criteria: { ...criteria, ...noPrice, ...noDates } }] : []),
+    ...(canDropKeywords ? [{ offer: 'Các sự kiện khác khớp những điều kiện còn lại:', criteria: { ...criteria, keywords: [] } }] : []),
   ];
 }
 
@@ -303,17 +305,90 @@ export const locationNames = (location: string): string[] =>
 const dayLabel = (day: string) => day.split('-').reverse().join('/');
 const priceLabel = (value: number) => `${value.toLocaleString('vi-VN')} đ`;
 
-/** Câu ngắn cho khách thấy hệ thống đã hiểu câu hỏi thế nào. Rỗng = không có tiêu chí nào. */
-export function describeCriteria(criteria: SearchCriteria): string {
+export const FILTER_KEYS = ['topic', 'location', 'dates', 'price', 'sort'] as const;
+export type FilterKey = typeof FILTER_KEYS[number];
+
+/** Từng điều kiện đang lọc, để khách thấy hệ thống hiểu câu hỏi thế nào và bỏ được từng cái. */
+export function criteriaFilters(criteria: SearchCriteria): Array<{ key: FilterKey; label: string }> {
   const { from, to, minPrice, maxPrice } = criteria;
   const topic = [
     ...criteria.categories.map(category => CATEGORY_LABELS[category]),
-    ...criteria.keywords.map(keyword => `tên có “${keyword}”`),
+    ...specificKeywords(criteria).map(keyword => `tên có “${keyword}”`),
   ].join(' hoặc ');
   const dates = from && to ? (from === to ? `ngày ${dayLabel(from)}` : `${dayLabel(from)} – ${dayLabel(to)}`)
     : from ? `từ ${dayLabel(from)}` : to ? `đến ${dayLabel(to)}` : '';
   const price = maxPrice === 0 ? 'miễn phí'
     : minPrice !== null && maxPrice !== null ? `${priceLabel(minPrice)} – ${priceLabel(maxPrice)}`
     : maxPrice !== null ? `tối đa ${priceLabel(maxPrice)}` : minPrice ? `từ ${priceLabel(minPrice)}` : '';
-  return [topic, criteria.location ?? '', dates, price].filter(Boolean).join(' · ');
+  const labels: Record<FilterKey, string> = {
+    topic, location: criteria.location ?? '', dates, price, sort: criteria.sort === 'cheapest' ? 'rẻ nhất trước' : '',
+  };
+  return FILTER_KEYS.filter(key => labels[key]).map(key => ({ key, label: labels[key] }));
+}
+
+/** Bỏ một điều kiện khách bấm dấu ×. */
+export const withoutFilter = (criteria: SearchCriteria, key: FilterKey): SearchCriteria => ({
+  ...criteria,
+  ...({
+    topic: { categories: [], keywords: [] },
+    location: { location: null },
+    dates: { from: null, to: null },
+    price: { minPrice: null, maxPrice: null },
+    sort: { sort: 'soonest' },
+  } satisfies Record<FilterKey, Partial<SearchCriteria>>)[key],
+});
+
+/** Các điều kiện lọc trên một dòng, không kể cách sắp xếp. Rỗng = không có tiêu chí nào. */
+export const describeCriteria = (criteria: SearchCriteria): string =>
+  criteriaFilters(criteria).filter(({ key }) => key !== 'sort').map(({ label }) => label).join(' · ');
+
+const quoted = (words: string[]) => words.map(word => `“${word}”`).join(' hoặc ');
+
+/** Nói thẳng là không có và nhắc lại điều khách tìm, vd "Không có sự kiện nào miễn phí ở Huế." */
+export function describeNoMatch(criteria: SearchCriteria): string {
+  const { categories, location, from, to, minPrice, maxPrice } = criteria;
+  const keywords = specificKeywords(criteria);
+  if (!describeCriteria(criteria)) return 'Hiện chưa có sự kiện nào sắp diễn ra.';
+  const topic = [
+    categories.length ? `thuộc loại ${categories.map(category => CATEGORY_LABELS[category]).join(' hoặc ')}` : '',
+    keywords.length ? `có tên ${quoted(keywords)}` : '',
+  ].filter(Boolean).join(' hoặc ');
+  const price = maxPrice === 0 ? 'miễn phí'
+    : minPrice !== null && maxPrice !== null ? `giá ${priceLabel(minPrice)} – ${priceLabel(maxPrice)}`
+    : maxPrice !== null ? `giá tối đa ${priceLabel(maxPrice)}` : minPrice ? `giá từ ${priceLabel(minPrice)}` : '';
+  const dates = from && to ? (from === to ? `vào ngày ${dayLabel(from)}` : `từ ${dayLabel(from)} đến ${dayLabel(to)}`)
+    : from ? `từ ${dayLabel(from)}` : to ? `đến hết ${dayLabel(to)}` : '';
+  return `${['Không có sự kiện nào', topic, price, location ? `ở ${location}` : '', dates].filter(Boolean).join(' ')}.`;
+}
+
+/** Từ khoá chỉ lặp lại tên danh mục ("nhạc" khi đã lọc Âm nhạc) thì không phải tên riêng khách đang tìm. */
+export const specificKeywords = ({ categories, keywords }: SearchCriteria): string[] => keywords.filter(keyword => {
+  const text = plain(keyword);
+  return !categories.some(category => plain(CATEGORY_LABELS[category]).includes(text)
+    || KEYWORD_CATEGORIES.some(([pattern, own]) => own === category && !text.replace(pattern, '').trim()));
+});
+
+/** Có danh mục nên vẫn ra kết quả, nhưng không sự kiện nào mang tên khách hỏi (vd "concert Sơn Tùng"). */
+export function describeMissingName(criteria: SearchCriteria, titles: string[]): string {
+  const names = specificKeywords(criteria);
+  const found = titles.some(title => names.some(name => title.toLocaleLowerCase('vi').includes(name.toLocaleLowerCase('vi'))));
+  if (!criteria.categories.length || !names.length || found) return '';
+  const labels = criteria.categories.map(category => CATEGORY_LABELS[category]).join(' hoặc ');
+  // Nêu cả nơi, ngày, giá: tên đó có thể vẫn có ở nơi khác.
+  return `${describeNoMatch({ ...criteria, categories: [], keywords: names })} Các sự kiện khác thuộc loại ${labels}:`;
+}
+
+// ---------------------------------------------------------------------------
+// Chào hỏi
+// ---------------------------------------------------------------------------
+
+const ADDRESS = '( (ban|em|anh|chi|shop|ad|admin|bot|tro ly|eventhub|moi nguoi|nhe|nha|nhieu|a))*';
+const GREETING = new RegExp(`^(xin )?(chao|hello|helo|hi|hey|alo)${ADDRESS}$`);
+const THANKS = new RegExp(`^(cam on|thanks|thank you|tks)${ADDRESS}$`);
+
+/** Câu chỉ có chào hoặc cảm ơn thì đáp luôn, không tốn lượt AI. "Chào, có lễ hội nào không" vẫn là câu tìm sự kiện. */
+export function smallTalkReply(message: string): string | null {
+  const text = plain(message).replace(/[^a-z0-9]+/g, ' ').trim();
+  if (GREETING.test(text)) return 'Chào bạn! Mình giúp bạn tìm sự kiện theo loại, nơi, ngày, giá và giải đáp về vé, thanh toán. Bạn muốn đi đâu chơi?';
+  return THANKS.test(text) ? 'Không có gì! Cần tìm thêm sự kiện nào thì bạn cứ hỏi nhé.' : null;
 }

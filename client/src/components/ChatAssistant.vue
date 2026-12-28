@@ -4,7 +4,7 @@ import { useRoute } from 'vue-router';
 import { ArrowUp, ArrowUpRight, MessageCircle, RotateCcw, X } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import ChatEventTicket from './ChatEventTicket.vue';
-import { useChatStore } from '@/stores/chat';
+import { useChatStore, type ChatFilter } from '@/stores/chat';
 
 const TOPICS = [
   { category: 'MUSIC', label: 'Âm nhạc', question: 'Sự kiện âm nhạc sắp tới' },
@@ -15,9 +15,9 @@ const TOPICS = [
 const SUGGESTIONS = ['Cuối tuần này có gì?', 'Sự kiện miễn phí ở Sài Gòn', 'Có được hoàn tiền không?'];
 // Câu nối tiếp cần AI hiểu ngữ cảnh, nên bản giả lập không gợi ý.
 const FOLLOW_UPS = [
-  { text: 'Rẻ nhất trước', skip: /rẻ nhất/i, needsMany: true },
-  { text: 'Chỉ cuối tuần này', skip: /cuối tuần/i },
-  { text: 'Chỉ sự kiện miễn phí', skip: /miễn phí/i },
+  { text: 'Rẻ nhất trước', filter: 'sort', needsMany: true },
+  { text: 'Chỉ cuối tuần này', filter: 'dates' },
+  { text: 'Chỉ sự kiện miễn phí', filter: 'price' },
 ];
 // Chỉ hiện ở trang tìm hiểu sự kiện, không chen vào lúc thanh toán, soát vé hay quản trị.
 const PAGES = new Set(['Home', 'EventDetail', 'Faq', 'NotFound']);
@@ -31,11 +31,20 @@ const form = ref<HTMLFormElement | null>(null);
 const trigger = ref<HTMLButtonElement | null>(null);
 
 const followUps = computed(() => {
-  const [question, answer] = chat.messages.slice(-2);
-  const count = answer?.events?.length ?? 0;
-  if (chat.mock || chat.busy || !count) return [];
-  return FOLLOW_UPS.filter(item => !item.skip.test(question.text) && (!item.needsMany || count > 1)).map(item => item.text);
+  const answer = chat.messages.at(-1);
+  if (chat.busy || answer?.from !== 'assistant') return [];
+  const count = answer.events?.length ?? 0;
+  // Vừa chào hoặc hỏi lạc đề: gợi ý lại các câu mẫu chưa hỏi.
+  if (!count && !answer.filters?.length && !answer.answers?.length) {
+    return SUGGESTIONS.filter(text => !chat.messages.some(message => message.text === text));
+  }
+  if (chat.mock || !count) return [];
+  // Điều kiện nào đang lọc rồi thì gợi ý lại không đổi gì.
+  return FOLLOW_UPS.filter(item => !answer.filters?.some(filter => filter.key === item.filter) && (!item.needsMany || count > 1))
+    .map(item => item.text);
 });
+/** Chỉ câu tìm kiếm mới nhất còn bỏ được điều kiện; các câu cũ giữ dạng chữ. */
+const currentSearch = computed(() => chat.messages.filter(message => message.summary || message.filters?.length).at(-1)?.id);
 const savedTime = computed(() => chat.restored && new Date(chat.restored.savedAt).toLocaleString('vi-VN', {
   hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'numeric',
 }));
@@ -73,6 +82,13 @@ async function send(text: string) {
   await chat.ask(question);
   await nextTick();
   if (open.value) focusInput();
+}
+async function removeFilter(filter: ChatFilter) {
+  if (chat.busy) return;
+  await chat.removeFilter(filter);
+  await nextTick();
+  // Nút vừa bấm đã mất, đưa focus về khung hội thoại; không mở bàn phím điện thoại như khi focus ô nhập.
+  if (open.value) log.value?.focus({ preventScroll: true });
 }
 function restart() {
   chat.reset();
@@ -155,8 +171,15 @@ function restart() {
             <template v-else>
               <div v-if="message.text || message.summary" class="w-fit max-w-[92%] rounded-xl rounded-bl-none bg-muted px-3.5 py-2">
                 <p v-if="message.text" class="break-words"><span class="sr-only">Trợ lý: </span>{{ message.text }}</p>
-                <p v-if="message.summary" class="break-words text-xs leading-5 text-muted-foreground">Đang tìm: {{ message.summary }}</p>
+                <p v-if="message.summary && !(message.id === currentSearch && message.filters?.length)" class="break-words text-xs leading-5 text-muted-foreground">Đang tìm: {{ message.summary }}</p>
               </div>
+              <ul v-if="message.id === currentSearch && message.filters?.length" class="flex flex-wrap gap-2" aria-label="Điều kiện đang lọc">
+                <li v-for="filter in message.filters" :key="filter.key" class="max-w-full">
+                  <Button variant="secondary" class="h-auto min-h-9 max-w-full gap-1.5 whitespace-normal rounded-full py-1.5 pl-3.5 pr-2.5 text-left" :disabled="chat.busy" :aria-label="`Bỏ điều kiện ${filter.label}`" @click="removeFilter(filter)">
+                    <span class="min-w-0 break-words first-letter:uppercase">{{ filter.label }}</span><X class="size-4 shrink-0" aria-hidden="true" />
+                  </Button>
+                </li>
+              </ul>
               <div v-for="answer in message.answers" :key="answer.id" class="max-w-[92%] rounded-xl rounded-bl-none bg-muted px-3.5 py-3">
                 <p class="break-words font-bold leading-5">{{ answer.question }}</p>
                 <p class="mt-1.5 break-words">{{ answer.answer }}</p>

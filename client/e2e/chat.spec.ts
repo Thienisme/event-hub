@@ -12,7 +12,7 @@ test('hỏi trợ lý, xem kết quả đúng dữ liệu và mở sự kiện',
   await expect(input).toBeFocused();
   await input.fill('Có lễ hội nào không?');
   await input.press('Enter');
-  await expect(panel.getByText('Đang tìm: Lễ hội')).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Bỏ điều kiện Lễ hội' })).toBeVisible();
   const first = panel.getByRole('link', { name: new RegExp(festivals[0].title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) });
   await first.click();
   await expect(page).toHaveURL(url => url.pathname === `/events/${festivals[0].slug}`);
@@ -83,4 +83,32 @@ test('đoạn chat quá 24 giờ hoặc hỏng thì không hiện lại', async 
     await page.getByRole('button', { name: 'Hỏi trợ lý' }).click();
     await expect(panel.getByText(kept ? message.text : 'Bạn muốn')).toBeVisible();
   }
+});
+
+test('bấm × bỏ từng điều kiện đang lọc và tìm lại ngay', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Hỏi trợ lý' }).click();
+  const panel = page.getByRole('dialog', { name: 'Trợ lý EventHub' });
+  const input = panel.getByLabel('Câu hỏi cho trợ lý');
+  const filters = panel.getByRole('list', { name: 'Điều kiện đang lọc' });
+  await input.fill('Sự kiện ở Cần Thơ dưới 1k');
+  await input.press('Enter');
+  await expect(filters.getByRole('button')).toHaveText(['Cần Thơ', 'tối đa 1.000 đ']);
+  await filters.getByRole('button', { name: 'Bỏ điều kiện tối đa 1.000 đ' }).click();
+  await expect(panel.getByText('Bỏ điều kiện: tối đa 1.000 đ')).toBeVisible();
+  // Chỉ câu mới nhất còn dấu ×, câu trước chuyển về dạng chữ.
+  await expect(filters).toHaveCount(1);
+  await expect(filters.getByRole('button')).toHaveText(['Cần Thơ']);
+  await expect(panel.getByText('Đang tìm: Cần Thơ · tối đa 1.000 đ')).toBeVisible();
+});
+
+test('chào trợ lý thì được chào lại kèm câu gợi ý', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Hỏi trợ lý' }).click();
+  const panel = page.getByRole('dialog', { name: 'Trợ lý EventHub' });
+  await panel.getByLabel('Câu hỏi cho trợ lý').fill('Chào bạn');
+  await panel.getByLabel('Câu hỏi cho trợ lý').press('Enter');
+  await expect(panel.getByText('Chào bạn! Mình giúp bạn')).toBeVisible();
+  await panel.getByRole('list', { name: 'Hỏi tiếp' }).getByRole('button', { name: 'Có được hoàn tiền không?' }).click();
+  await expect(panel.getByText('Khi ban tổ chức huỷ sự kiện')).toBeVisible();
 });
