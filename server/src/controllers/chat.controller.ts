@@ -6,8 +6,8 @@ import { AppError, handleControllerError } from '../utils/errors';
 import { parseEventFilters } from '../utils/eventFilters';
 import { answerKey, recallAnswer, rememberAnswer } from '../utils/assistantCache';
 import {
-  criteriaFilters, describeCriteria, describeMissingName, describeNoMatch, faqAnswers, locationNames, relaxCriteria,
-  keywordRank, matchEventsByName, priceLabel, specificKeywords, smallTalkReply, understandByKeywords, understandQuestion, withoutFilter,
+  criteriaFilters, criteriaSchema, describeCriteria, describeMissingName, describeNoMatch, faqAnswers, locationNames, relaxCriteria,
+  keywordCriteria, keywordRank, matchEventsByName, priceLabel, specificKeywords, smallTalkReply, understandByKeywords, understandQuestion, vietnamToday, withoutFilter,
   type FilterKey, type SearchCriteria, type Understanding,
 } from '../utils/eventAssistant';
 
@@ -163,21 +163,35 @@ function eventDetails(event: ChatRow, now: Date) {
   return lines.join('\n');
 }
 
-async function answerEvent(name: string) {
+async function answerEvent({ name, categories }: Extract<Understanding, { kind: 'event' }>) {
   const now = new Date();
   const matches = matchEventsByName(name, await scan({}, now));
   const total = matches.length;
+  if (!total) {
+    const missing = `Không có sự kiện sắp tới nào tên “${name}”.`;
+    // Tên không có thì gợi ý cùng loại; AI không nêu loại thì đoán từ chính tên ("concert ...").
+    const kinds = categories.length ? categories : keywordCriteria(name, vietnamToday())?.categories ?? [];
+    const similar = kinds.length ? await answerSearch(criteriaSchema.parse({ categories: kinds })) : null;
+    if (similar?.total) return { ...similar, reply: `${missing} Các sự kiện khác thuộc loại ${similar.summary}:` };
+    return { ...NO_EVENTS, reply: `${missing} Bạn thử tìm theo loại, nơi hoặc ngày nhé.` };
+  }
   const reply = total === 1 ? eventDetails(matches[0], now)
-    : total ? `Có ${total} sự kiện tên gần giống “${name}”, bạn xem sự kiện nào:`
-    : `Không có sự kiện sắp tới nào tên “${name}”. Bạn thử tìm theo loại, nơi hoặc ngày nhé.`;
+    : `Có ${total} sự kiện tên gần giống “${name}”, bạn xem sự kiện nào:`;
   return { ...NO_EVENTS, reply, events: cards(matches), total };
+}
+
+/** AI đôi khi chỉ ghi tên riêng mà quên loại ("concert Sơn Tùng"): lấy loại từ chính câu hỏi để còn gợi ý sự kiện cùng loại. */
+function withCategory(criteria: SearchCriteria, message: string): SearchCriteria {
+  const { categories, excludeCategories, keywords, theme } = criteria;
+  if (categories.length || excludeCategories.length || !keywords.length || theme) return criteria;
+  return { ...criteria, categories: keywordCriteria(message, vietnamToday())?.categories ?? [] };
 }
 
 export const askAssistant = async (req: Request, res: Response) => {
   try {
     const { message, previous } = req.body as { message: string; previous: SearchCriteria | null };
     const { understood, notice } = await readQuestion(message, previous, res.locals);
-    if (understood.kind === 'event') return res.json(await answerEvent(understood.name));
+    if (understood.kind === 'event') return res.json(await answerEvent(understood));
     if (understood.kind === 'help') {
       const answers = faqAnswers(understood.faq);
       return res.json({
@@ -192,7 +206,7 @@ export const askAssistant = async (req: Request, res: Response) => {
         ...NO_EVENTS,
       });
     }
-    return res.json(await answerSearch(understood.criteria, notice));
+    return res.json(await answerSearch(withCategory(understood.criteria, message), notice));
   } catch (error) {
     return handleControllerError(res, 'askAssistant', error);
   }

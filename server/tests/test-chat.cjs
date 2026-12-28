@@ -42,7 +42,7 @@ async function unitTests() {
   await check('bản từ khoá đọc được loại, nơi, ngày, giá', () => {
     const found = keywordCriteria('Cuối tuần này ở Đà Nẵng có lễ hội nào dưới 500k?', '2026-12-23');
     assert.deepEqual(found, {
-      categories: ['FESTIVAL'], excludeCategories: [], keywords: [], location: 'Đà Nẵng', from: '2026-12-26', to: '2026-12-27',
+      categories: ['FESTIVAL'], excludeCategories: [], keywords: [], theme: false, location: 'Đà Nẵng', from: '2026-12-26', to: '2026-12-27',
       minPrice: null, maxPrice: 500000, sort: 'soonest',
     });
     assert.equal(keywordCriteria('triển lãm dưới 1,5 triệu', '2026-12-23').maxPrice, 1500000);
@@ -95,7 +95,9 @@ async function unitTests() {
   await check('nới giá, ngày rồi từ khoá; không bỏ từ khoá khi chẳng còn điều kiện nào', () => {
     const dropped = value => relaxCriteria(criteriaSchema.parse(value)).map(item => item.offer);
     assert.deepEqual(dropped({ keywords: ['trẻ em'], from: '2027-01-02', maxPrice: 1 }), [
-      'Các sự kiện ở mức giá khác:', 'Các sự kiện vào ngày khác:', 'Các sự kiện ở ngày và mức giá khác:', 'Các sự kiện khác khớp những điều kiện còn lại:']);
+      'Các sự kiện ở mức giá khác:', 'Các sự kiện vào ngày khác:', 'Các sự kiện ở ngày và mức giá khác:', 'Các sự kiện khác trong thời gian này:']);
+    // Dịp hoặc đối tượng: giữ ngày khách rảnh, bỏ từ khoá trước.
+    assert.deepEqual(dropped({ keywords: ['hẹn hò'], theme: true, from: '2027-01-02' }), ['Các sự kiện khác trong thời gian này:', 'Các sự kiện vào ngày khác:']);
     assert.deepEqual(dropped({ maxPrice: 0 }), ['Các sự kiện có phí:']);
     assert.deepEqual(dropped({ keywords: ['trẻ em'] }), []);
     assert.deepEqual(dropped({ keywords: ['nhạc'], categories: ['MUSIC'], location: 'Huế' }), []);
@@ -198,7 +200,7 @@ async function geminiTests() {
     await check('hỏi sự kiện cụ thể, thiếu tên hợp lệ thì tìm theo tiêu chí', async () => {
       const event = { ...result, intent: 'event' };
       global.fetch = async () => reply({ ...event, eventName: ' Đêm Jazz ' });
-      assert.deepEqual(await understandQuestion('Đêm Jazz còn vé?', null), { kind: 'event', name: 'Đêm Jazz' });
+      assert.deepEqual(await understandQuestion('Đêm Jazz còn vé?', null), { kind: 'event', name: 'Đêm Jazz', categories: ['MUSIC'] });
       for (const eventName of [undefined, null, ' ', 'x', 'a'.repeat(101), 42]) {
         global.fetch = async () => reply({ ...event, eventName });
         assert.deepEqual(await understandQuestion('còn vé?', null), { kind: 'search', criteria: criteriaSchema.parse(result) });
@@ -304,6 +306,29 @@ async function quotaTests() {
       assert.ok(!('description' in body.events[0]));
       assert.ok(body.reply.endsWith(`tại ${location}.\n• Thường: miễn phí, hết vé\n• VIP: 500.000 đ, còn 12 vé`));
     });
+    await check('tên không có thì gợi ý sự kiện cùng loại', async () => {
+      const missing = `concert Vắng${stamp.replace('-', '')}`;
+      const missingKey = answerKey(missing, null);
+      await prisma.event.create({ data: {
+        slug: `chat-${randomUUID()}`, title: 'Hoà nhạc thử', location: 'Nơi thử', category: 'MUSIC', organizerId: user.id, organizationId,
+        startTime: new Date(Date.now() + 3600000), endTime: new Date(Date.now() + 7200000),
+      } });
+      await rememberAnswer(missingKey, { kind: 'event', name: missing });
+      const { body } = await send(missing);
+      // AI hiểu là câu tìm kiếm nhưng quên ghi loại: vẫn gợi ý âm nhạc vì câu hỏi có chữ "concert".
+      await rememberAnswer(missingKey, { kind: 'search', criteria: criteriaSchema.parse({ keywords: ['Vắng'] }) });
+      const searched = (await send(missing)).body;
+      await cacheClient.del(missingKey);
+      assert.equal(searched.reply, 'Không có sự kiện nào nhắc tới “Vắng”. Các sự kiện khác thuộc loại Âm nhạc:');
+      assert.equal(body.reply, `Không có sự kiện sắp tới nào tên “${missing}”. Các sự kiện khác thuộc loại Âm nhạc:`);
+      assert.deepEqual(body.criteria.categories, ['MUSIC']);
+      assert.ok(body.total >= 1 && body.events.every(row => row.category === 'MUSIC'));
+      assert.equal(calls, 0);
+    });
+    // Cả phần này gửi hơn 10 câu trong một phút: xoá bộ đếm mỗi phút (prefix riêng của tiến trình test).
+    const minuteKeys = await cacheClient.keys(`${process.env.RATE_LIMIT_PREFIX}chat-ip:*`);
+    assert.ok(minuteKeys.length);
+    await cacheClient.del(...minuteKeys);
     await check('câu trùng dùng lại kết quả, không gọi AI và không tốn lượt', async () => {
       gemini = async () => new Response(JSON.stringify({ steps: [{ type: 'model_output', content: [{ type: 'text', text: JSON.stringify(found) }] }] }));
       const first = await send(`Kịch miền Tây ${stamp}?`);

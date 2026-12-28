@@ -18,7 +18,7 @@ const conversations = [
     ['tuần sau nữa thì sao', search((c, p) => p?.from && c.from && c.from !== p.from, 'Chưa đổi tuần')],
   ],
   [
-    ['có gì vui cho 2 đứa hẹn hò tối thứ 7', search(c => c.from && c.from === c.to, 'Chưa chọn một ngày')],
+    ['có gì vui cho 2 đứa hẹn hò tối thứ 7', search(c => c.from && c.from === c.to && (!c.keywords?.length || c.theme), 'Chưa chọn một ngày, hoặc coi dịp là tên riêng')],
     ['rẻ hơn', search((c, p) => c.sort === 'cheapest' && sameDates(c, p), 'Chưa xếp theo giá hoặc mất ngày')],
     ['ở Sài Gòn thôi', search((c, p) => c.location && sameDates(c, p), 'Thiếu nơi hoặc mất ngày')],
   ],
@@ -28,7 +28,7 @@ const conversations = [
   [['đêm nhạc trịnh còn vé vip không, giá bao nhiêu', event]],
   [['đêm nhạc trịnh diễn ở đâu mấy giờ', event]],
   [['so sánh hai workshop giúp mình', () => '']],
-  [['concert Sơn Tùng', ({ reply }) => reply.startsWith('Có ') && !/Sơn Tùng/i.test(reply) ? 'Bỏ sót Sơn Tùng' : '']],
+  [['concert Sơn Tùng', ({ reply, criteria }) => (reply.startsWith('Có ') && !/Sơn Tùng/i.test(reply)) || !criteria?.categories?.includes('MUSIC') ? 'Bỏ sót Sơn Tùng hoặc không gợi ý âm nhạc' : '']],
   [['mã giảm giá nào đang dùng được', ({ answers }) => answers?.some(a => a.id === 'ma-giam-gia') ? '' : 'Thiếu mục mã giảm giá']],
   [['đặt giúp mình 2 vé đêm jazz', event]],
   [['đơn hàng của tôi đâu rồi', ({ answers }) => answers?.length ? '' : 'Thiếu câu trả lời hỏi đáp']],
