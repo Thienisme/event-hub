@@ -27,7 +27,8 @@ const city = props.event.location.split(',').pop()?.trim() ?? '';
       style="--cut-x: 7rem; --notch: 6px"
     >
       <div class="relative shrink-0 overflow-hidden bg-muted" :class="featured ? 'aspect-video' : 'w-28'">
-        <EventBanner :src="event.bannerUrl" alt="" :sizes="featured ? '400px' : '200px'" class="[&>div]:bg-none [&>div]:bg-muted [&>div>span]:sr-only" />
+        <!-- Vé ngang: ảnh phủ theo chiều cao phần chữ, không để ảnh dọc kéo giãn thẻ. -->
+        <EventBanner :src="event.bannerUrl" alt="" :sizes="featured ? '400px' : '200px'" :class="featured ? '' : 'absolute inset-0'" class="[&>div]:bg-none [&>div]:bg-muted [&>div>span]:sr-only" />
         <span class="absolute bottom-0 left-0 flex items-baseline gap-1.5 bg-tone px-2 py-1 text-tone-foreground">
           <span class="text-xl font-extrabold leading-none tabular-nums [font-stretch:75%]">{{ day }}</span>
           <span class="font-mono text-xs font-bold uppercase">Th{{ month }}</span>

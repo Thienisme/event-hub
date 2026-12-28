@@ -107,7 +107,7 @@ Mọi nút khác dùng `primary` (sáng đặc) hoặc `outline`. Logo, menu, ic
 - **Thẻ sự kiện (`EventCard`):** vé giấy dọc. Ảnh 16:9 có mộc trạng thái, rồi nhãn mono (chấm tông · danh mục · thành phố), tên, địa điểm; đường xé có khía; cuống gồm ô ngày nền tông (số ngày to bản hẹp, "Th11 · T6" mono) và giá + mã vạch + số seri. Hover: nhấc nhẹ thẻ (`-translate-y-1`), ảnh phóng nhẹ.
 - **Khung chọn vé (trang sự kiện):** vé giấy có cuống tông ở trên ("Vé vào cửa", ngày, mã vạch), đường xé có khía.
 - **Đơn trong "Vé của tôi", tóm tắt đơn khi thanh toán:** vé giấy; phần giá/trạng thái/nút là cuống tách bằng đường đứt và hai khấc.
-- **Khung trợ lý (`ChatAssistant`):** đầu khung là cuống vé (đường đứt, hai khấc), màn chào có câu hỏi lớn và ô danh mục nền tông. Bong bóng chat `rounded-xl` vuông một góc, kết quả là vé giấy ngang (`ChatEventTicket`), một kết quả thì ảnh lớn. Vì nổi đè lên trang nên được dùng `shadow-xl` không màu.
+- **Khung trợ lý (`ChatAssistant`):** khung lùi lại cho nội dung nổi lên: đầu khung một dòng kẻ mảnh, nút mũi tên xuống để thu nhỏ (không dùng X vì đoạn chat vẫn còn). Màn chào gồm câu hỏi, nút danh mục có chấm tông, rồi câu gợi ý. Câu của khách là bong bóng `rounded-xl` vuông một góc, câu trả lời là chữ thường, kết quả là vé giấy ngang (`ChatEventTicket`), một kết quả thì ảnh lớn. Điện thoại phủ kín màn hình; từ `sm` là khung nổi, được dùng `shadow-xl` không màu.
 - **Badge:** mặc định `outline`. Màu chỉ cho trạng thái thật.
 - **Icon:** lucide `size-4`, cùng màu chữ bên cạnh. Không dùng emoji thay icon.
 
