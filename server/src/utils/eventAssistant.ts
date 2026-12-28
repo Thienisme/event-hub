@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { aiProvider, geminiApiKey, geminiModel } from '../config/ai';
 import { FAQ_GROUPS } from '../content/faq';
 import { AppError } from './errors';
+import { CITIES, cityName, locationNames, plain } from './places';
 
 /**
  * Trợ lý EventHub: AI chỉ đổi câu hỏi thành tiêu chí tìm kiếm, hoặc chọn mục hỏi đáp phù hợp.
@@ -32,7 +33,7 @@ export const criteriaSchema = z.object({
   keywords: z.array(z.string().trim().min(2).max(40)).max(5).default([]),
   /** Từ khoá chỉ là dịp hoặc đối tượng (hẹn hò, trẻ em), không phải tên riêng: bỏ được trước khi đổi ngày. */
   theme: z.boolean().default(false),
-  location: z.string().trim().max(100).nullable().default(null).transform(value => value || null),
+  location: z.string().trim().max(100).nullable().default(null).transform(value => (value ? cityName(value) : null)),
   from: dateField,
   to: dateField,
   minPrice: priceField,
@@ -211,8 +212,6 @@ async function askGemini(message: string, previous: SearchCriteria | null, today
 // hết lượt, và thay AI ở dev/test (AI_PROVIDER=mock)
 // ---------------------------------------------------------------------------
 
-const plain = (text: string) => text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
-
 const KEYWORD_CATEGORIES: Array<[RegExp, EventCategory, string?]> = [
   [/\b(nhac|concert|ca si)\b/, 'MUSIC', 'nhạc'],
   [/\b(the thao|bong da|chay|marathon)\b/, 'SPORTS'],
@@ -223,12 +222,6 @@ const KEYWORD_CATEGORIES: Array<[RegExp, EventCategory, string?]> = [
   [/\b(le hoi|hoi cho)\b/, 'FESTIVAL'],
   [/\b(am thuc|an uong|do an)\b/, 'FOOD', 'ẩm thực'],
 ];
-const KEYWORD_LOCATIONS: Array<[RegExp, string]> = [
-  [/\bha noi\b/, 'Hà Nội'], [/\bda nang\b/, 'Đà Nẵng'], [/\bhue\b/, 'Huế'], [/\bnha trang\b/, 'Nha Trang'],
-  [/\bda lat\b/, 'Đà Lạt'], [/\bcan tho\b/, 'Cần Thơ'], [/\bhai phong\b/, 'Hải Phòng'],
-  [/\b(sai gon|ho chi minh|hcm|tphcm)\b/, 'TP.HCM'],
-];
-
 export function keywordCriteria(message: string, today: string): SearchCriteria | null {
   const text = plain(message);
   const matched = KEYWORD_CATEGORIES.filter(([pattern]) => pattern.test(text));
@@ -258,7 +251,7 @@ export function keywordCriteria(message: string, today: string): SearchCriteria 
   const criteria = criteriaSchema.parse({
     categories: matched.map(([, category]) => category),
     keywords: matched.flatMap(([, , keyword]) => keyword ?? []),
-    location: KEYWORD_LOCATIONS.find(([pattern]) => pattern.test(text))?.[1] ?? null,
+    location: CITIES.find(([pattern]) => pattern.test(text))?.[1] ?? null,
     ...range,
     minPrice: price(/\btren (\d[\d.,]*)\s*(k|nghin|ngan|trieu|tr|dong|vnd|d)?\b/),
     maxPrice: /\bmien phi\b/.test(text) ? 0 : price(/\bduoi (\d[\d.,]*)\s*(k|nghin|ngan|trieu|tr|dong|vnd|d)?\b/),
@@ -317,11 +310,7 @@ export function relaxCriteria(criteria: SearchCriteria): Array<{ offer: string; 
 // Diễn giải tiêu chí
 // ---------------------------------------------------------------------------
 
-const HCM_NAMES = ['TP.HCM', 'TP. HCM', 'TP HCM', 'TPHCM', 'Hồ Chí Minh', 'Sài Gòn'];
-
-/** TP.HCM được ghi nhiều kiểu trong địa chỉ sự kiện, nên phải tìm theo mọi cách viết. */
-export const locationNames = (location: string): string[] =>
-  /^(tp|thanhpho)?(hcm|hochiminh|saigon)$/.test(plain(location).replace(/[^a-z]/g, '')) ? HCM_NAMES : [location];
+export { locationNames };
 
 const dayLabel = (day: string) => day.split('-').reverse().join('/');
 const categoryList = (items: EventCategory[]) => items.map(category => CATEGORY_LABELS[category]).join(', ');

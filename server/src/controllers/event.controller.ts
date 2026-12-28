@@ -18,6 +18,7 @@ import {
 } from '../utils/cache';
 import { parseEventFilters } from '../utils/eventFilters';
 import { parsePagination } from '../utils/pagination';
+import { locationNames, searchSpellings } from '../utils/places';
 
 /** Giới hạn tham số của API danh sách công khai. */
 const MAX_SEARCH_LENGTH = 100;
@@ -154,7 +155,6 @@ export const getEvents = async (req: Request, res: Response) => {
         cancelledAt: null,
         isSandbox: false,
         category: filters.category,
-        location: filters.location ? { contains: filters.location } : undefined,
         startTime: filters.from || filters.to ? { gte: filters.from, lte: filters.to } : undefined,
         ticketTypes: filters.minPrice !== undefined || filters.maxPrice !== undefined
           ? { some: { price: { gte: filters.minPrice, lte: filters.maxPrice } } }
@@ -162,8 +162,9 @@ export const getEvents = async (req: Request, res: Response) => {
         AND: [
           { endTime: status === 'ended' ? { lt: now } : { gte: now } },
           ...(search
-            ? [{ OR: [{ title: { contains: search } }, { location: { contains: search } }] }]
+            ? [{ OR: searchSpellings(search).flatMap(text => [{ title: { contains: text } }, { location: { contains: text } }]) }]
             : []),
+          ...(filters.location ? [{ OR: locationNames(filters.location).map(name => ({ location: { contains: name } })) }] : []),
         ],
       };
 
