@@ -55,7 +55,7 @@ const conversations = [
     ['nâng lên vé vip được không', 'nang-hang'], ['bận mất rồi, bán lại vé ở đâu', 'ban-lai'], ['có xuất hoá đơn không', 'hoa-don'],
   ].map(([message, id]) => [[message, ({ answers }) => answers?.some(a => a.id === id) ? '' : `Thiếu mục ${id}`]]),
   [['đêm nhạc trịnh có cho trẻ em vào không', ({ reply, events }) =>
-    /^(Mô tả của ban tổ chức|Ban tổ chức chưa ghi)/.test(reply) && events?.length === 1 ? '' : 'Chưa tra mô tả đúng sự kiện']],
+    /^(Mô tả của ban tổ chức|Mình không tìm thấy)/.test(reply) && events?.length === 1 ? '' : 'Chưa tra mô tả đúng sự kiện']],
 ];
 
 async function main() {
