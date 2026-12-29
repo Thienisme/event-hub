@@ -50,6 +50,8 @@ export const useChatStore = defineStore('chat', () => {
   const restored = ref(history ? { lastId: messages.value.length, savedAt: history.savedAt } : null);
   const busy = ref(false);
   let criteria: unknown = history?.criteria ?? null;
+  /** Sự kiện duy nhất vừa hiện, để hiểu "thế có gửi xe không". */
+  let eventId: string | null = history?.eventId ?? null;
   let nextId = messages.value.length + 1;
   // Tăng mỗi lần xoá đoạn chat, để câu trả lời về muộn không ghi lại vào đoạn chat mới.
   let conversation = 0;
@@ -68,7 +70,7 @@ export const useChatStore = defineStore('chat', () => {
     }
   }
 
-  const ask = (text: string) => exchange(text, '/chat', { message: text, previous: criteria });
+  const ask = (text: string) => exchange(text, '/chat', { message: text, previous: criteria, eventId });
   /** Bấm × ở một điều kiện: tìm lại với phần còn lại, server không gọi AI. */
   const removeFilter = (filter: ChatFilter) =>
     exchange(`Bỏ điều kiện: ${filter.label}`, '/chat/filters', { criteria, remove: filter.key });
@@ -83,11 +85,13 @@ export const useChatStore = defineStore('chat', () => {
       if (current !== conversation) return;
       // Câu lạc đề không xoá ngữ cảnh đang tìm.
       if (data.criteria) criteria = data.criteria;
+      // Có danh sách mới thì không còn nói về một sự kiện; câu hỏi đáp, chào hỏi thì vẫn giữ.
+      if (data.criteria || data.total) eventId = data.total === 1 ? data.events[0].id : null;
       messages.value.push({
         id: nextId++, from: 'assistant', text: data.reply, answers: data.answers,
         summary: data.summary, filters: data.filters, events: data.events,
       });
-      saveChatHistory(messages.value, criteria);
+      saveChatHistory(messages.value, criteria, eventId);
     } catch (error: any) {
       if (current !== conversation) return;
       messages.value.push({
@@ -105,6 +109,7 @@ export const useChatStore = defineStore('chat', () => {
     restored.value = null;
     busy.value = false;
     criteria = null;
+    eventId = null;
   }
 
   /** Xoá đoạn chat cả trên màn hình lẫn trong trình duyệt (hỏi lại từ đầu, đăng xuất). */

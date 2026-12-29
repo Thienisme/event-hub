@@ -8,11 +8,11 @@ export const CHAT_HISTORY_KEY = 'chatHistory:v1';
 const MAX_AGE_MS = 24 * 60 * 60_000;
 const MAX_MESSAGES = 40;
 
-interface ChatHistory { messages: ChatMessage[]; criteria: unknown; savedAt: number }
+interface ChatHistory { messages: ChatMessage[]; criteria: unknown; eventId?: string | null; savedAt: number }
 
-export function saveChatHistory(messages: ChatMessage[], criteria: unknown) {
+export function saveChatHistory(messages: ChatMessage[], criteria: unknown, eventId: string | null) {
   try {
-    const history: ChatHistory = { messages: messages.slice(-MAX_MESSAGES), criteria, savedAt: Date.now() };
+    const history: ChatHistory = { messages: messages.slice(-MAX_MESSAGES), criteria, eventId, savedAt: Date.now() };
     localStorage.setItem(CHAT_HISTORY_KEY, JSON.stringify(history));
   } catch { /* trình duyệt chặn lưu trữ: đoạn chat chỉ còn tới khi tải lại trang */ }
 }

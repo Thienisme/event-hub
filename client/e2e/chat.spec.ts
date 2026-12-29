@@ -152,3 +152,36 @@ test('đang chờ thì báo tiến độ, có kết quả thì các vé hiện �
   await expect.poll(() => panel.locator('li:has(a[href^="/events/"])').evaluateAll(items =>
     items.length > 0 && items.every(item => getComputedStyle(item).opacity === '1'))).toBe(true);
 });
+
+test('gửi kèm sự kiện vừa xem khi hỏi tiếp, tải lại vẫn nhớ, có danh sách mới thì quên', async ({ page }) => {
+  // Giả câu trả lời để không tốn hạn mức 10 câu/phút; phần server trả lời có trong test-chat.cjs.
+  const event = (id: string) => ({ id, slug: null, title: `Sự kiện ${id}`, location: 'x', bannerUrl: null, category: 'OTHER',
+    startTime: new Date(), endTime: new Date(), minPrice: 0, soldOut: false });
+  const answers: Record<string, object> = {
+    'đêm jazz thế nào': { events: [event('a')], total: 1 },
+    'có hoàn tiền không': { events: [], total: 0 },
+    'có gì ở Huế': { criteria: { location: 'Huế' }, events: [event('b'), event('c')], total: 2 },
+  };
+  const sent: Array<string | null> = [];
+  await page.route('**/api/chat', route => {
+    const { message, eventId } = route.request().postDataJSON();
+    sent.push(eventId);
+    return route.fulfill({ json: { reply: `Đáp: ${message}`, criteria: null, summary: '', filters: [], ...(answers[message] ?? answers['đêm jazz thế nào']) } });
+  });
+  const panel = page.getByRole('dialog', { name: 'Trợ lý EventHub' });
+  const ask = async (text: string) => {
+    await panel.getByLabel('Câu hỏi cho trợ lý').fill(text);
+    await panel.getByLabel('Câu hỏi cho trợ lý').press('Enter');
+    await expect(panel.getByText(`Đáp: ${text}`)).toBeVisible();
+  };
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Hỏi trợ lý' }).click();
+  await ask('đêm jazz thế nào');
+  await ask('có hoàn tiền không');
+  await ask('còn vé không');
+  await page.reload();
+  await page.getByRole('button', { name: 'Hỏi trợ lý' }).click();
+  await ask('có gì ở Huế');
+  await ask('ở đâu thế');
+  expect(sent).toEqual([null, 'a', 'a', 'a', null]);
+});

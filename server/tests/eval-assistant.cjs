@@ -11,6 +11,8 @@ const sameDates = (c, previous) => c?.from && c.from === previous?.from && c.to 
 const event = ({ criteria, events, reply }) =>
   criteria === null && (events?.length || reply?.includes('Không có sự kiện sắp tới')) ? '' : 'Chưa hiểu là hỏi một sự kiện';
 const search = (test, error) => ({ criteria }, previous) => criteria && test(criteria, previous) ? '' : error;
+/** Trả lời đúng một sự kiện có tên khớp. */
+const about = title => ({ events, criteria }) => criteria === null && events?.length === 1 && title.test(events[0].title) ? '' : 'Quên hoặc nhầm sự kiện đang nói tới';
 const conversations = [
   [
     ['cuối tuần này có gì free không', search(c => c.maxPrice === 0 && c.from && c.to, 'Thiếu miễn phí hoặc ngày')],
@@ -56,6 +58,16 @@ const conversations = [
   ].map(([message, id]) => [[message, ({ answers }) => answers?.some(a => a.id === id) ? '' : `Thiếu mục ${id}`]]),
   [['đêm nhạc trịnh có cho trẻ em vào không', ({ reply, events }) =>
     /^(Mô tả của ban tổ chức|Mình không tìm thấy)/.test(reply) && events?.length === 1 ? '' : 'Chưa tra mô tả đúng sự kiện']],
+  [
+    ['đêm ngắm sao giá bao nhiêu', event],
+    ['thế có gửi xe không', about(/Ngắm Sao/)],
+    ['đi một mình tới đó có buồn không', about(/Ngắm Sao/)],
+    ['đặt 2 vé luôn đi', about(/Ngắm Sao/)],
+    ['có được hoàn tiền không', ({ answers }) => answers?.some(a => a.id === 'hoan-tien') ? '' : 'Thiếu mục hoàn tiền'],
+    ['còn vé không', about(/Ngắm Sao/)],
+    ['hội chợ sách thì sao, ở đâu', about(/Sách/)],
+    ['cuối tháng 1 có gì ở Huế', search(c => /Huế/.test(c.location) && c.from, 'Chưa chuyển sang tìm mới')],
+  ],
 ];
 
 async function main() {
@@ -65,6 +77,7 @@ async function main() {
     const id = index + 1;
     if (selected && !selected.includes(id)) continue;
     let previous = null;
+    let eventId = null;
     for (const [message, check] of conversation) {
       if (total) await wait(6500);
       total++;
@@ -73,7 +86,7 @@ async function main() {
       try {
         const res = await fetch(`${base}/chat`, {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ message, previous }), signal: AbortSignal.timeout(15000),
+          body: JSON.stringify({ message, previous, eventId }), signal: AbortSignal.timeout(15000),
         });
         if (id === 3 && res.status === 422) note = 'bị Google chặn';
         else if (!res.ok) error = `HTTP ${res.status}`;
@@ -81,6 +94,7 @@ async function main() {
           const body = await res.json();
           error = check(body, previous);
           if (body.criteria) previous = body.criteria;
+          if (body.criteria || body.total) eventId = body.total === 1 ? body.events[0].id : null;
         }
       } catch (err) {
         error = err.message || 'Lỗi gọi API';

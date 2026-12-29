@@ -1,7 +1,7 @@
 import { createHash } from 'crypto';
 import { cacheClient } from '../config/redis';
 import { geminiModel } from '../config/ai';
-import { INSTRUCTIONS, understandingSchema, vietnamToday, type SearchCriteria, type Understanding } from './eventAssistant';
+import { INSTRUCTIONS, understandingSchema, vietnamToday, type FocusEvent, type SearchCriteria, type Understanding } from './eventAssistant';
 
 /**
  * Nhớ cách AI đã hiểu một câu hỏi, để câu trùng không tốn thêm lượt gọi.
@@ -19,9 +19,9 @@ const normalize = (message: string) =>
  * Khoá là mã băm nên Redis không chứa nguyên văn câu hỏi. Có ngày hôm nay vì "cuối tuần
  * này" đổi nghĩa theo ngày; có model và lời dẫn để sửa chúng thì kết quả cũ tự mất hiệu lực.
  */
-export const answerKey = (message: string, previous: SearchCriteria | null, today = vietnamToday()) =>
+export const answerKey = (message: string, previous: SearchCriteria | null, today = vietnamToday(), focus: FocusEvent | null = null) =>
   `chat:answer:${createHash('sha256')
-    .update(JSON.stringify([today, geminiModel(), INSTRUCTIONS, normalize(message), previous])).digest('hex')}`;
+    .update(JSON.stringify([today, geminiModel(), INSTRUCTIONS, normalize(message), previous, focus])).digest('hex')}`;
 
 export async function recallAnswer(key: string): Promise<Understanding | undefined> {
   try {

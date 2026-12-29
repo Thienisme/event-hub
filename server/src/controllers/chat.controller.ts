@@ -9,7 +9,7 @@ import { answerKey, recallAnswer, rememberAnswer } from '../utils/assistantCache
 import {
   ABOUT_REPLY, COMPLAINT_REPLY, PRAISE_REPLY, isClearAgain, isRegret, criteriaFilters, criteriaSchema, describeCriteria, describeMissingName, describeNoMatch, faqAnswers, relaxCriteria,
   keywordCriteria, keywordRank, matchEventsByName, priceLabel, quoteDescription, specificKeywords, smallTalkReply, understandByKeywords, understandQuestion, vietnamToday, withoutFilter,
-  type FilterKey, type SearchCriteria, type Understanding,
+  readFollowUp, type FilterKey, type FocusEvent, type SearchCriteria, type Understanding,
 } from '../utils/eventAssistant';
 
 const MAX_RESULTS = 5;
@@ -82,12 +82,25 @@ const NO_EVENTS = { criteria: null, summary: '', filters: [], events: [], total:
 export const recallSameQuestion = async (req: Request, res: Response, next: NextFunction) => {
   const smallTalk = smallTalkReply(req.body.message);
   if (smallTalk) return res.json({ reply: smallTalk, ...NO_EVENTS });
-  if (isClearAgain(req.body.message, req.body.previous)) {
-    res.locals.recalled = { kind: 'again' } satisfies Understanding;
+  const { message, previous, eventId } = req.body as { message: string; previous: SearchCriteria | null; eventId: string | null };
+  let focus: FocusEvent | null = null;
+  try {
+    const row = eventId && await prisma.event.findFirst({ where: { id: eventId, cancelledAt: null, isSandbox: false }, select: EVENT_SELECT });
+    if (row) {
+      res.locals.focusRow = row;
+      focus = { title: row.title, ended: row.endTime < new Date() };
+    }
+  } catch (error) {
+    return handleControllerError(res, 'askAssistant', error);
+  }
+  res.locals.focus = focus;
+  const clear = isClearAgain(message, previous, focus) ? { kind: 'again' } satisfies Understanding : readFollowUp(message, focus);
+  if (clear) {
+    res.locals.recalled = clear;
     return next();
   }
   if (aiProvider() === 'gemini') {
-    res.locals.answerKey = answerKey(req.body.message, req.body.previous);
+    res.locals.answerKey = answerKey(message, previous, undefined, focus);
     res.locals.recalled = await recallAnswer(res.locals.answerKey);
   }
   return next();
@@ -103,7 +116,7 @@ async function readQuestion(message: string, previous: SearchCriteria | null, lo
   let notice = `${AI_BUSY}, nên mình chỉ tìm theo từ khoá. `;
   if (!locals.aiExhausted) {
     try {
-      const understood = await understandQuestion(message, previous);
+      const understood = await understandQuestion(message, previous, locals.focus);
       if (locals.answerKey) await rememberAnswer(locals.answerKey, understood);
       return { understood, notice: '' };
     } catch (error) {
@@ -182,17 +195,23 @@ function describeDetails({ title, description }: ChatRow, details: string[]) {
     : `Mình không tìm thấy “${details[0]}” trong mô tả của ${title}, bạn xem kỹ hơn ở trang sự kiện nhé.\n\n`;
 }
 
-async function answerEvent({ name, categories, details }: Extract<Understanding, { kind: 'event' }>) {
+const endedReply = (event: ChatRow) => ({
+  ...NO_EVENTS, reply: `${event.title} đã kết thúc lúc ${localTime(event.endTime, true)}, tại ${event.location}.`, events: cards([event]), total: 1,
+});
+const oneEventReply = (event: ChatRow, details: string[], now: Date) => describeDetails(event, details) + eventDetails(event, now);
+
+async function answerEvent({ name, categories, details, same }: Extract<Understanding, { kind: 'event' }>, focus?: ChatRow) {
   const now = new Date();
+  if (same && focus) {
+    return focus.endTime < now ? endedReply(focus)
+      : { ...NO_EVENTS, reply: oneEventReply(focus, details, now), events: cards([focus]), total: 1 };
+  }
   const upcoming = await scan({}, now);
   let matches = matchEventsByName(name, upcoming);
   let guess = '';
   if (!matches.length) {
     const [ended] = matchEventsByName(name, await scan({}, now, true), { full: true });
-    if (ended) {
-      const reply = `${ended.title} đã kết thúc lúc ${localTime(ended.endTime, true)}, tại ${ended.location}.`;
-      return { ...NO_EVENTS, reply, events: cards([ended]), total: 1 };
-    }
+    if (ended) return endedReply(ended);
     matches = matchEventsByName(name, upcoming, { typo: true });
     guess = `Không có sự kiện nào tên đúng “${name}”. Có phải bạn hỏi `;
   }
@@ -205,19 +224,20 @@ async function answerEvent({ name, categories, details }: Extract<Understanding,
     if (similar?.total) return { ...similar, reply: `${missing} Các sự kiện khác thuộc loại ${similar.summary}:` };
     return { ...NO_EVENTS, reply: `${missing} Bạn thử tìm theo loại, nơi hoặc ngày nhé.` };
   }
-  const reply = total === 1 ? `${guess && `${guess}sự kiện này?\n`}${describeDetails(matches[0], details)}${eventDetails(matches[0], now)}`
+  const reply = total === 1 ? `${guess && `${guess}sự kiện này?\n`}${oneEventReply(matches[0], details, now)}`
     : guess ? `${guess}một trong các sự kiện này:`
     : `Có ${total} sự kiện tên gần giống “${name}”, bạn xem sự kiện nào:`;
   return { ...NO_EVENTS, reply, events: cards(matches), total };
 }
 
 /** Khách tiếc hoặc hỏi bao giờ có lại: tìm lần tổ chức sau của các sự kiện vừa xem, không có thì gợi ý cùng loại. */
-async function answerAgain(message: string, previous: SearchCriteria | null) {
+async function answerAgain(message: string, previous: SearchCriteria | null, focus?: ChatRow) {
   const regret = isRegret(message) ? 'Tiếc quá! ' : '';
-  if (!previous?.past) return { ...NO_EVENTS, reply: `${regret}Bạn đang nói tới sự kiện nào? Cho mình biết tên, loại hoặc nơi, mình tìm giúp.` };
-  const found = await searchEvents(previous);
+  const lost = focus && focus.endTime < new Date() ? focus : null;
+  if (!lost && !previous?.past) return { ...NO_EVENTS, reply: `${regret}Bạn đang nói tới sự kiện nào? Cho mình biết tên, loại hoặc nơi, mình tìm giúp.` };
+  const found = lost ? [lost] : await searchEvents(previous!);
   // Khoảng ngày đó không có gì thì khách đã được xem sự kiện vào ngày khác.
-  const ended = found.length ? found : await searchEvents({ ...previous, from: null, to: null });
+  const ended = found.length ? found : await searchEvents({ ...previous!, from: null, to: null });
   const upcoming = await scan({});
   const titles = new Set(ended.map(event => plain(event.title)));
   const again = upcoming.filter((event, index) => titles.has(plain(event.title))
@@ -226,9 +246,9 @@ async function answerAgain(message: string, previous: SearchCriteria | null) {
     const more = again.length > MAX_RESULTS ? ` Đây là ${MAX_RESULTS} sự kiện đầu tiên.` : '';
     return { ...NO_EVENTS, events: cards(again), total: again.length, reply: `${regret}Có ${again.length} sự kiện đã qua sắp mở lại${more ? `.${more}` : ':'}` };
   }
-  const kinds = previous.categories.length ? previous.categories : ended.slice(0, MAX_RESULTS).map(event => event.category);
+  const kinds = !lost && previous?.categories.length ? previous.categories : ended.slice(0, MAX_RESULTS).map(event => event.category);
   const similar = upcoming.filter(event => kinds.includes(event.category));
-  const missing = `${regret}Các sự kiện đó chưa có lịch mở lại.`;
+  const missing = `${regret}${lost ? lost.title : 'Các sự kiện đó'} chưa có lịch mở lại.`;
   return similar.length
     ? { ...NO_EVENTS, events: cards(similar), total: similar.length, reply: `${missing} Sắp tới có sự kiện cùng loại:` }
     : { ...NO_EVENTS, reply: `${missing} Bạn thử tìm loại khác hoặc nơi khác nhé.` };
@@ -245,7 +265,7 @@ export const askAssistant = async (req: Request, res: Response) => {
   try {
     const { message, previous } = req.body as { message: string; previous: SearchCriteria | null };
     const { understood, notice } = await readQuestion(message, previous, res.locals);
-    if (understood.kind === 'event') return res.json(await answerEvent(understood));
+    if (understood.kind === 'event') return res.json(await answerEvent(understood, res.locals.focusRow));
     if (understood.kind === 'help') {
       const answers = faqAnswers(understood.faq);
       return res.json({
@@ -255,7 +275,7 @@ export const askAssistant = async (req: Request, res: Response) => {
       });
     }
     if (understood.kind === 'about') return res.json({ reply: ABOUT_REPLY, ...NO_EVENTS });
-    if (understood.kind === 'again') return res.json(await answerAgain(message, previous));
+    if (understood.kind === 'again') return res.json(await answerAgain(message, previous, res.locals.focusRow));
     if (understood.kind === 'praise') return res.json({ reply: PRAISE_REPLY, ...NO_EVENTS });
     if (understood.kind === 'complaint') return res.json({ reply: COMPLAINT_REPLY, ...NO_EVENTS });
     if (understood.kind === 'other') {
