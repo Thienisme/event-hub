@@ -174,6 +174,12 @@ async function unitTests() {
     for (const text of ['hay quá', 'tuyệt vời', 'xịn đấy']) assert.match(smallTalkReply(text) ?? '', /^Vui quá/, text);
     for (const text of ['có gì hay', 'buồn quá có gì chơi không', 'tiếc quá']) assert.equal(smallTalkReply(text), null, text);
   });
+  await check('từ khoá nhận ra Vũng Tàu, Hội An, Quy Nhơn, Phú Quốc', () => {
+    for (const [text, place] of [['vũng tàu có sự kiện gì', 'Vũng Tàu'], ['lễ hội ở hội an', 'Hội An'], ['sự kiện Quy Nhon', 'Quy Nhơn'], ['phú quốc có sự kiện gì', 'Phú Quốc']])
+      assert.equal(keywordCriteria(text, '2026-12-29')?.location, place, text);
+    assert.equal(keywordCriteria('cho hỏi ăn uống ở sự kiện', '2026-12-29')?.location, null);
+    assert.equal(keywordCriteria('lễ hội ẩm thực', '2026-12-29')?.location, null);
+  });
   await check('câu tiếc rõ ràng thì không cần AI, câu có thêm ý thì để AI đọc', () => {
     const past = criteriaSchema.parse({ past: true });
     for (const text of ['ôi tiếc vl đúng các sự kiện tao thích', 'tiếc ghê', 'ôi tiếc quá toàn cái mình thích', 'bao giờ tổ chức lại', 'có cái nào tương tự sắp tới không'])

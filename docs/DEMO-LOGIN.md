@@ -33,4 +33,4 @@ Mặc định chặn các thao tác ghi còn lại, gồm đổi hồ sơ, đổ
 
 Đặt `DEMO_AUTO_EVENTS=true` thì server kiểm tra lúc khởi động và mỗi ngày một lần (`server/src/jobs/demoEvents.job.ts`). Sự kiện mẫu nào trong danh sách không còn lượt sắp diễn ra thì được mở lượt mới trong khoảng 60 ngày tới, chép nội dung, ảnh, loại vé, mã giảm giá công khai và nhân viên soát vé từ lượt gần nhất. Vé về đủ số lượng ban đầu.
 
-Chỉ thêm sự kiện, không sửa hay xoá sự kiện và đơn hàng cũ. Database chưa có sự kiện mẫu thì không tạo gì: chạy `seed:demo` hoặc `seed:more` trước. Khoá Redis `demo-events:lock` giữ cho hai server chạy song song lúc deploy không tạo trùng.
+Chỉ thêm sự kiện, không sửa hay xoá sự kiện và đơn hàng cũ. Sự kiện trong `server/src/content/demoEvents.ts` chưa từng có thì được tạo mới, ảnh tải từ Unsplash về kho ảnh của web: muốn thêm sự kiện mẫu lên web thật chỉ cần thêm vào file đó rồi deploy. Cần có sẵn tài khoản ban tổ chức demo (`organizer@eventhub.demo`...): chạy `seed:demo` hoặc `seed:more` trước. Khoá Redis `demo-events:lock` giữ cho hai server chạy song song lúc deploy không tạo trùng.
