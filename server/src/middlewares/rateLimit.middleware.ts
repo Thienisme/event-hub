@@ -1,10 +1,12 @@
 import { isRestrictedDemo } from '../config/demo';
 import { aiDailyLimit, aiProvider } from '../config/ai';
 import rateLimit, { type Options } from 'express-rate-limit';
+import { ipKey } from '../utils/clientIp';
 import { RedisRateLimitStore } from '../utils/rateLimitStore';
 
 const createLimiter = (name: string, options: Partial<Options>) =>
   rateLimit({
+    keyGenerator: ipKey,
     ...options,
     store: process.env.RATE_LIMIT_STORE === 'memory'
       ? undefined
@@ -61,7 +63,7 @@ export const adminRateLimiter = createLimiter('admin', {
 export const uploadRateLimiter = createLimiter('upload', {
   windowMs: 10 * 60 * 1000, // 10 phút
   max: 20,
-  keyGenerator: (req) => req.user?.userId ?? req.ip ?? 'unknown',
+  keyGenerator: (req) => req.user?.userId ?? ipKey(req),
   message: { message: 'Bạn tải ảnh lên quá nhiều. Vui lòng thử lại sau vài phút.' },
   standardHeaders: true,
   legacyHeaders: false,
@@ -88,8 +90,8 @@ export const orderRateLimiter = createLimiter('order', {
   windowMs: 5 * 60 * 1000, // 5 phút
   max: 15, // tối đa 15 lần đặt vé trong 5 phút
   keyGenerator: (req) => isRestrictedDemo(req.user?.email ?? '')
-    ? `${req.user!.userId}:${req.ip ?? 'unknown'}`
-    : req.user?.userId ?? req.ip ?? 'unknown',
+    ? `${req.user!.userId}:${ipKey(req)}`
+    : req.user?.userId ?? ipKey(req),
   message: { message: 'Tần suất đặt vé quá nhanh. Vui lòng thử lại sau vài phút.' },
   standardHeaders: true,
   legacyHeaders: false,
@@ -140,7 +142,7 @@ export const passwordChangeRateLimiter = createLimiter('pwchange', {
   windowMs: 60 * 1000,
   max: 5,
   skipSuccessfulRequests: true,
-  keyGenerator: (req) => req.user?.userId ?? req.ip ?? 'unknown',
+  keyGenerator: (req) => req.user?.userId ?? ipKey(req),
   message: { message: 'Nhập sai mật khẩu quá nhiều lần. Vui lòng thử lại sau 1 phút!' },
   standardHeaders: true,
   legacyHeaders: false,
@@ -175,7 +177,7 @@ export const resendVerificationLimiter = createLimiter('resend-verify', {
 export const eventStaffRateLimiter = createLimiter('staff', {
   windowMs: 15 * 60 * 1000,
   max: 30,
-  keyGenerator: (req) => req.user?.userId ?? req.ip ?? 'unknown',
+  keyGenerator: (req) => req.user?.userId ?? ipKey(req),
   message: { message: 'Bạn thêm nhân viên quá nhiều lần. Vui lòng thử lại sau 15 phút!' },
   standardHeaders: true,
   legacyHeaders: false,
@@ -184,7 +186,7 @@ export const eventStaffRateLimiter = createLimiter('staff', {
 export const ticketTransferRateLimiter = createLimiter('transfer', {
   windowMs: 15 * 60 * 1000,
   max: 10,
-  keyGenerator: (req) => req.user?.userId ?? req.ip ?? 'unknown',
+  keyGenerator: (req) => req.user?.userId ?? ipKey(req),
   message: { message: 'Bạn chuyển vé quá nhiều lần. Vui lòng thử lại sau 15 phút!' },
   standardHeaders: true,
   legacyHeaders: false,
@@ -193,7 +195,6 @@ export const ticketTransferRateLimiter = createLimiter('transfer', {
 export const refreshRateLimiter = createLimiter('refresh', {
   windowMs: 60_000,
   max: 30,
-  keyGenerator: (req) => req.ip ?? 'unknown',
   message: { message: 'Quá nhiều yêu cầu phiên đăng nhập. Vui lòng thử lại sau 1 phút!' },
   standardHeaders: true,
   legacyHeaders: false,
