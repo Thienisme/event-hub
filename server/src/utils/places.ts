@@ -27,6 +27,9 @@ export const CITIES: Array<[RegExp, string]> = [
   [/\bha ?noi\b/, 'Hà Nội'], [/\bda ?nang\b/, 'Đà Nẵng'], [/\bhue\b/, 'Huế'], [/\bnha ?trang\b/, 'Nha Trang'],
   [/\bda ?lat\b/, 'Đà Lạt'], [/\bcan ?tho\b/, 'Cần Thơ'], [/\bhai ?phong\b/, 'Hải Phòng'],
   [/\b(sai ?gon|ho ?chi ?minh|hcm|tphcm)\b/, 'TP.HCM'],
+  [/\bvung ?tau\b/, 'Vũng Tàu'], [/\bquy ?nhon\b/, 'Quy Nhơn'], [/\bphu ?quoc\b/, 'Phú Quốc'],
+  // "cho hỏi ăn uống" bỏ dấu cũng thành "hoi an".
+  [/\bhoi ?an\b(?! (uong|gi|o|mac|chay|trua|toi)\b)/, 'Hội An'],
   ...REGIONS.map(([pattern, name]): [RegExp, string] => [pattern, name]),
 ];
 

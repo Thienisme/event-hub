@@ -29,10 +29,25 @@ async function main() {
   // 5 giờ sáng thứ bảy ở Việt Nam là 22 giờ thứ sáu theo UTC.
   assert.equal(nextStart(early, 2, 0, monday).toISOString(), '2027-01-01T22:00:00.000Z');
 
+  // Lỗi gõ trong danh sách sự kiện mẫu sẽ làm job dừng giữa chừng trên web thật, nên kiểm trước.
+  const { DEMO_EVENT_TEMPLATES } = require(resolve(SERVER_DIR, 'src/content/demoEvents'));
+  const { LIMITS } = require(resolve(SERVER_DIR, 'src/utils/validation'));
+  assert.equal(new Set(DEMO_EVENT_TEMPLATES.map(event => event.title)).size, DEMO_EVENT_TEMPLATES.length);
+  assert.equal(new Set(DEMO_EVENT_TEMPLATES.map(event => event.photo)).size, DEMO_EVENT_TEMPLATES.length);
+  for (const event of DEMO_EVENT_TEMPLATES) {
+    assert.ok(event.title.length <= LIMITS.TITLE && event.location.length <= LIMITS.LOCATION && event.description.length <= LIMITS.DESCRIPTION, event.title);
+    assert.match(event.start, /^([01]\d|2[0-3]):[0-5]\d$/, event.title);
+    assert.ok(event.hours > 0 && event.tickets.length && event.tickets.every(([name, price, quantity]) => name && price >= 0 && quantity > 0), event.title);
+  }
+
   const stamp = randomUUID();
   const now = new Date();
   const user = (name, domain) => prisma.user.create({ data: { email: `${name}-${stamp}@${domain}`, password: 'x', fullName: name } });
   const users = [];
+  const realFetch = global.fetch;
+  // Không gọi mạng: mọi ảnh đều lỗi nên phải dùng link gốc.
+  let downloads = 0;
+  global.fetch = async () => { downloads++; return new Response('', { status: 503 }); };
   let organizationId;
   try {
     const demo = await user('to-chuc', 'eventhub.demo'); users.push(demo);
@@ -81,8 +96,42 @@ async function main() {
     // Lượt mới cũng đã qua thì mở tiếp, chép từ lượt gần nhất.
     await refreshDemoEvents(new Date(event.startTime.getTime() + DAY));
     assert.equal(await prisma.event.count({ where: { organizationId, title: TITLE } }), 4);
+
+    // Sự kiện chưa từng có: chỉ tạo khi có ban tổ chức demo, đúng nội dung, chạy lại không tạo thêm.
+    const template = DEMO_EVENT_TEMPLATES.find(item => item.organizer === 'organizer4');
+    const mine = { organizationId, title: template.title };
+    assert.equal(await prisma.event.count({ where: mine }), 0);
+    const email = 'organizer4@eventhub.demo';
+    assert.equal(await prisma.user.count({ where: { email } }), 0, `Database test không được có sẵn ${email}`);
+    const host = await prisma.user.create({ data: { email, password: 'x', fullName: 'Ban tổ chức', role: 'ORGANIZER' } }); users.push(host);
+    await refreshDemoEvents(now);
+    assert.equal(await prisma.event.count({ where: mine }), 0);
+    await prisma.organizationMember.create({ data: { organizationId, userId: host.id, role: 'OWNER' } });
+    downloads = 0;
+    await refreshDemoEvents(now);
+    const wanted = DEMO_EVENT_TEMPLATES.filter(item => item.organizer === 'organizer4');
+    assert.equal(downloads, wanted.length);
+    const opened = await prisma.event.findMany({ where: { organizationId, organizerId: host.id }, include: { ticketTypes: { orderBy: { price: 'asc' } } } });
+    assert.deepEqual(opened.map(row => row.title).sort(), wanted.map(item => item.title).sort());
+    const first = opened.find(row => row.title === template.title);
+    assert.equal(first.description, template.description);
+    assert.equal(first.category, template.category);
+    assert.ok(first.bannerUrl.includes(template.photo));
+    assert.equal(first.endTime - first.startTime, template.hours * 3_600_000);
+    assert.equal(first.startTime.toLocaleTimeString('en-GB', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit' }), template.start);
+    assert.ok(first.startTime > now);
+    assert.deepEqual(first.ticketTypes.map(t => [t.name, Number(t.price), t.totalQuantity, t.availableQuantity]),
+      [...template.tickets].sort((a, b) => a[1] - b[1]).map(([name, price, quantity]) => [name, price, quantity, quantity]));
+    await refreshDemoEvents(now);
+    assert.equal(await prisma.event.count({ where: { organizerId: host.id } }), wanted.length);
+    assert.equal(downloads, wanted.length);
+    // Lượt sau chép lại ảnh, không tải nữa.
+    await refreshDemoEvents(new Date(first.startTime.getTime() + DAY));
+    assert.equal(await prisma.event.count({ where: mine }), 2);
+    assert.equal(downloads, wanted.length);
     console.log('✅ Đã kiểm tra mở lượt mới cho sự kiện mẫu.');
   } finally {
+    global.fetch = realFetch;
     if (organizationId) {
       await prisma.event.deleteMany({ where: { organizationId } });
       await prisma.organization.delete({ where: { id: organizationId } });

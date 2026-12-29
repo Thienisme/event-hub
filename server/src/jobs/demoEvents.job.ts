@@ -1,10 +1,12 @@
 import { EventCategory } from '@prisma/client';
 import { DEMO_DOMAIN, isAutoDemoEventsEnabled } from '../config/demo';
 import { redisClient } from '../config/redis';
+import { DEMO_EVENT_TEMPLATES, type DemoEventTemplate } from '../content/demoEvents';
 import { invalidateEventList } from '../utils/cache';
 import { logUnexpectedError } from '../utils/errors';
 import prisma from '../utils/prisma';
 import { createEventSlug } from '../utils/slug';
+import { saveImage } from '../utils/storage';
 
 const DAY_MS = 86_400_000;
 const VN_OFFSET_MS = 7 * 3_600_000;
@@ -37,6 +39,7 @@ const DEMO_EVENTS: ReadonlyArray<readonly [title: string, category: EventCategor
   ['Đêm Nhã Nhạc & Tuồng Cổ Cung Đình', 'THEATER'],
   ['Đêm Ngắm Sao & Giao Lưu Thiên Văn Cao Nguyên', 'OTHER'],
   ['Lễ Hội Ánh Sáng & Âm Nhạc Sông Hàn', 'FESTIVAL'],
+  ...DEMO_EVENT_TEMPLATES.map(({ title, category }) => [title, category] as const),
 ];
 
 /** Cùng giờ với lượt trước; hai phần ba số sự kiện dời tới thứ bảy hoặc chủ nhật kế tiếp. */
@@ -50,8 +53,46 @@ export function nextStart(previous: Date, daysAhead: number, index: number, now:
   return new Date(day * DAY_MS + timeOfDay - VN_OFFSET_MS);
 }
 
+/** Lưu ảnh vào kho của web; tải lỗi thì dùng thẳng link gốc, vì các lượt sau chép lại ảnh của lượt này. */
+async function saveBanner(photo: string): Promise<string> {
+  const url = `https://images.unsplash.com/photo-${photo}?w=1600&q=80&auto=format&fit=crop`;
+  try {
+    const response = await fetch(url, { signal: AbortSignal.timeout(15_000) });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return await saveImage(Buffer.from(await response.arrayBuffer()));
+  } catch (error) {
+    console.warn('[demo-events] Không lưu được ảnh mẫu:', error instanceof Error ? error.message : error);
+    return url;
+  }
+}
+
+/** Lượt đầu của sự kiện chưa từng có. Trả false khi chưa có tài khoản hoặc nhóm ban tổ chức demo. */
+async function createFromTemplate(template: DemoEventTemplate, daysAhead: number, index: number, now: Date): Promise<boolean> {
+  const owner = await prisma.organizationMember.findFirst({
+    where: { role: 'OWNER', user: { email: template.organizer + DEMO_DOMAIN } },
+    orderBy: { createdAt: 'asc' },
+    select: { userId: true, organizationId: true },
+  });
+  if (!owner) return false;
+  const { title, category, location, description, start, hours, photo, tickets } = template;
+  const startTime = nextStart(new Date(`2026-01-01T${start}:00+07:00`), daysAhead, index, now);
+  await prisma.event.create({
+    data: {
+      title, category, location, description, startTime,
+      slug: createEventSlug(title),
+      endTime: new Date(startTime.getTime() + hours * 3_600_000),
+      bannerUrl: await saveBanner(photo),
+      organizerId: owner.userId,
+      organizationId: owner.organizationId,
+      ticketTypes: { create: tickets.map(([name, price, quantity]) => ({ name, price, totalQuantity: quantity, availableQuantity: quantity })) },
+    },
+  });
+  return true;
+}
+
 /**
  * Mở lượt mới cho sự kiện mẫu không còn lượt nào sắp diễn ra, chép nội dung và ảnh từ lượt gần nhất.
+ * Chưa có lượt nào thì tạo theo content/demoEvents.ts.
  * Không sửa hay xoá sự kiện, đơn hàng đang có. Chạy lại ngay sau đó thì không tạo thêm.
  */
 export async function refreshDemoEvents(now = new Date()): Promise<number> {
@@ -68,10 +109,15 @@ export async function refreshDemoEvents(now = new Date()): Promise<number> {
       orderBy: { startTime: 'desc' },
       include: { ticketTypes: true, promoCodes: { where: { active: true, isPublic: true } }, staff: true },
     });
-    if (!source) continue;
     // Thiếu nhiều thì rải đều từ ngày kia tới 60 ngày sau; thiếu một thì đặt ở cuối khoảng.
     const daysAhead = LAST_DAY - Math.round((index * (LAST_DAY - FIRST_DAY)) / Math.max(missing.length - 1, 1));
-    const startTime = nextStart(source.startTime, daysAhead, DEMO_EVENTS.findIndex(([name]) => name === title), now);
+    const position = DEMO_EVENTS.findIndex(([name]) => name === title);
+    if (!source) {
+      const template = DEMO_EVENT_TEMPLATES.find(item => item.title === title);
+      if (template && await createFromTemplate(template, daysAhead, position, now)) created++;
+      continue;
+    }
+    const startTime = nextStart(source.startTime, daysAhead, position, now);
     await prisma.event.create({
       data: {
         title, category, startTime,
