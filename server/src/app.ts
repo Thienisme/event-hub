@@ -36,6 +36,7 @@ import { startDemoEventsJob } from './jobs/demoEvents.job';
 import { startExpireOrdersJob } from './jobs/expireOrders.job';
 import { errorMiddleware, isClientAbort, logUnexpectedError, mapPrismaError } from './utils/errors';
 import { parseAllowedOrigins } from './utils/cors';
+import { createClientIp } from './utils/clientIp';
 import { createHostRedirect } from './utils/hostRedirect';
 import { getPrismaErrorCode, getSentryOrigin, isSentryEnabled } from './config/sentry';
 import { assertAuthConfig } from './config/auth';
@@ -52,6 +53,8 @@ const PORT = process.env.PORT || 5000;
 if (process.env.TRUST_PROXY) {
   app.set('trust proxy', Number(process.env.TRUST_PROXY));
 }
+const clientIp = createClientIp(process.env.CLIENT_IP_HEADER);
+if (clientIp) app.use(clientIp);
 
 // Tên miền cũ chuyển 301 sang APP_PUBLIC_URL (trừ /api), xem utils/hostRedirect.ts.
 const hostRedirect = createHostRedirect(process.env.REDIRECT_HOSTS, process.env.APP_PUBLIC_URL);

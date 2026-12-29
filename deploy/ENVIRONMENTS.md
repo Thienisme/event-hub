@@ -47,6 +47,7 @@ Service `eventhub` → **Environment**. 🔒 là bí mật: chỉ nằm trên Re
 | `DEMO_AUTO_EVENTS` | `true` thì mỗi ngày tự mở lượt mới cho [sự kiện mẫu](../docs/DEMO-LOGIN.md#sự-kiện-mẫu-luôn-mới) đã qua ngày, mặc định tắt | `render.yaml` |
 | `NODE_ENV` | `production` | `render.yaml` |
 | `TRUST_PROXY` | `1` (sau proxy của Render) | `render.yaml` |
+| `CLIENT_IP_HEADER` | `cf-connecting-ip`: header chứa IP thật của khách, dùng cho mọi giới hạn theo IP. Chỉ đặt khi mọi request đều qua Cloudflare, nếu không khách tự khai được IP. Để trống thì lấy theo `TRUST_PROXY` | `render.yaml` |
 | `TZ` | `Asia/Ho_Chi_Minh` | `render.yaml` |
 | `ALLOW_SIMULATED_PAYMENT` | `true` (bật thanh toán giả lập cho demo) | `render.yaml` |
 | `CORS_ORIGINS` | `https://eventhub.truongvanthi3n.cv,https://eventhub-v3xy.onrender.com` (danh sách cách nhau bằng dấu phẩy) | `render.yaml` |

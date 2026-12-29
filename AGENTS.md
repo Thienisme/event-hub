@@ -176,6 +176,7 @@ Chi tiết và cách test ở `docs/PAYMENTS.md`. Những điều không đượ
 
 - **Hai Redis client có chủ đích:** `redisClient` cho Redlock (kiên nhẫn chờ, thử lại) và `cacheClient` (lỗi nhanh, timeout 200 ms). Cache phải dùng `cacheClient`, và lỗi Redis không được làm hỏng request đọc. `REDIS_URL` (nếu có) được ưu tiên hơn `REDIS_HOST`/`REDIS_PORT`.
 - Store rate limit dùng `cacheClient` để lỗi nhanh và dùng Lua để tăng bộ đếm, đặt TTL trong cùng thao tác. Khi lệnh Redis lỗi, limiter dùng MemoryStore riêng của instance. Lệnh kế tiếp vẫn thử Redis.
+- Giới hạn theo IP dùng `ipKey` (`utils/clientIp.ts`), không dùng `req.ip` trực tiếp: IPv6 gộp theo /64. Trên Render, `CLIENT_IP_HEADER=cf-connecting-ip` cho IP thật của khách; không lấy phần tử đầu của `X-Forwarded-For` vì khách tự khai được. Test `npm run test:client-ip`.
 - `RATE_LIMIT_STORE=memory` dùng RAM như trước. Mặc định là Redis. `RATE_LIMIT_PREFIX` mặc định là `rl:` và phải giống nhau giữa các instance cần dùng chung hạn mức.
 - Cache danh sách dùng version trong khoá: vô hiệu bằng `INCR`, không dùng `KEYS`. Mọi thao tác đổi số vé phải gọi `invalidateEventCache`.
 - `GET /api/events` lọc theo `category`, `location` (chứa chuỗi), `from`/`to` (ngày giờ Việt Nam, `to` gồm hết ngày), `minPrice`/`maxPrice` (có ít nhất một loại vé trong khoảng). `parseEventFilters` chuẩn hoá và **bỏ qua giá trị sai thay vì trả 400**, giống `parsePagination`. **Khoá cache phải gồm mọi bộ lọc đã chuẩn hoá**: thêm bộ lọc mới thì thêm vào `listCacheKey`, nếu không người dùng sẽ nhận kết quả của bộ lọc khác.

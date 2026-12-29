@@ -71,6 +71,9 @@ services:
         value: production
       - key: TRUST_PROXY
         value: "1"
+      # Render đứng sau Cloudflare: IP thật của khách nằm ở header này
+      - key: CLIENT_IP_HEADER
+        value: cf-connecting-ip
       - key: TZ
         value: Asia/Ho_Chi_Minh
       - key: ALLOW_SIMULATED_PAYMENT
