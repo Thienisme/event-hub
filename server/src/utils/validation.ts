@@ -426,6 +426,8 @@ export const chatSchema = z.object({
     .min(2, 'Câu hỏi quá ngắn!').max(300, 'Câu hỏi tối đa 300 ký tự!'),
   // Tiêu chí lượt trước do client giữ; sai định dạng thì coi như không có.
   previous: criteriaSchema.nullable().catch(null).default(null),
+  // Sự kiện duy nhất ở câu trả lời trước; server tra lại theo mã nên mã lạ chỉ như không có.
+  eventId: z.uuid().nullable().catch(null).default(null),
 });
 
 export const chatFilterSchema = z.object({

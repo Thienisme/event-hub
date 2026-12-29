@@ -4,7 +4,7 @@ Khách hỏi bằng câu thường ("cuối tuần này ở Đà Nẵng có gì 
 
 ## Luồng
 
-1. `POST /api/chat` `{ message, previous }`, không cần đăng nhập. `previous` là tiêu chí lượt trước do client giữ, để hiểu câu nối tiếp như "rẻ hơn".
+1. `POST /api/chat` `{ message, previous, eventId }`, không cần đăng nhập. Client giữ `previous` (tiêu chí lượt trước, để hiểu "rẻ hơn") và `eventId` (sự kiện duy nhất ở câu trả lời trước, để hiểu "thế có gửi xe không").
 2. AI phân loại câu hỏi (`search`, `event`, `help`, `about`, `again`, `praise`, `complaint`, `other`), mỗi câu hỏi **một lượt gọi** (hai nếu phải thử lại). `search` kèm tiêu chí JSON (`criteriaSchema`); `help` kèm tối đa 2 mã mục trong `content/faq.ts`, server trả **nguyên văn** mục đó, không để AI viết lại.
 3. Server kiểm lại tiêu chí bằng zod, tự truy vấn database và tự viết câu trả lời.
 4. Câu trùng trong ngày dùng lại tiêu chí đã nhớ trong Redis (`assistantCache.ts`, tối đa 24 giờ), không gọi AI và không tính lượt. Khoá là mã băm của câu hỏi, chỉ lưu cách hiểu câu hỏi; giá và số vé vẫn đọc database.
@@ -22,6 +22,7 @@ Khách hỏi bằng câu thường ("cuối tuần này ở Đà Nẵng có gì 
 - Một kết quả thì trả giờ Việt Nam, nơi và tối đa 8 loại vé theo giá tăng dần, kèm tình trạng mở bán. Đồng điểm thì mời chọn trong tối đa 5 thẻ. Hai trường hợp này trả `criteria: null` để giữ ngữ cảnh tìm trước đó. Không khớp thì nói rõ và gợi ý sự kiện cùng loại; không biết loại thì mời tìm theo loại, nơi hoặc ngày. Trợ lý không tạo đơn.
 - Khách hỏi điều khác về sự kiện ("có cho trẻ em vào không") thì Gemini đưa các cách nói vào `details`, server **trích nguyên văn** câu trong mô tả có nhắc tới (`quoteDescription`), không kết luận thay ban tổ chức. Không có đúng từ thì thử từ cùng chủ đề trong `DETAIL_TOPICS` (trang phục → áo khoác, giày); vẫn không có thì nói là không tìm thấy, không khẳng định ban tổ chức chưa ghi.
 - Không khớp tên nào sắp tới thì xem sự kiện đã kết thúc có đủ mọi từ, rồi mới đoán tên gõ sai (`typo`: từ 4 chữ sai 1, từ 8 chữ sai 2) và hỏi lại "Có phải bạn hỏi…".
+- Hỏi tiếp về sự kiện vừa xem: server tra `eventId` (chỉ sự kiện công khai, chưa huỷ), không tin tên do client gửi. Câu rõ ràng (`readFollowUp`: giá, vé, giờ, nơi, chủ đề trong `DETAIL_TOPICS`, không còn từ lạ) trả lời ngay không gọi AI; câu khác gửi kèm tên sự kiện để AI đặt `sameEvent`. Câu trả lời có danh sách mới thì client quên sự kiện cũ, câu hỏi đáp và chào hỏi thì vẫn giữ.
 - `past: true` khi khách hỏi sự kiện đã kết thúc, hoặc cả khoảng ngày đã qua: gần đây nhất đứng đầu.
 - `again`: vừa xem sự kiện đã qua (`previous.past`) rồi tiếc, hỏi bao giờ có lại hoặc cái tương tự. Câu rõ ràng (`isClearAgain`) được nhận ra trước khi gọi AI. Server so tên với sự kiện sắp tới để tìm lần mở lại, không có thì gợi ý cùng loại (`answerAgain`). Trả `criteria: null` để giữ ngữ cảnh.
 
@@ -29,7 +30,7 @@ Khách hỏi bằng câu thường ("cuối tuần này ở Đà Nẵng có gì 
 
 ## Lịch sử đoạn chat
 
-Chỉ lưu trên trình duyệt (`client/src/utils/chatHistory.ts`, `localStorage`), server không lưu. Giữ 40 tin gần nhất cùng tiêu chí đang tìm, nên tải lại trang vẫn hỏi nối tiếp được. Quá 24 giờ kể từ câu trả lời cuối thì xoá ở lần mở trang sau; bấm "Hỏi lại từ đầu" hoặc đăng xuất (`clearSession`) thì xoá ngay, kể cả ở tab khác. Thẻ sự kiện lấy lại là dữ liệu lúc lưu, nên giao diện ghi rõ giá và số vé có thể đã đổi. Đổi dạng `ChatMessage` thì tăng số phiên bản trong khoá.
+Chỉ lưu trên trình duyệt (`client/src/utils/chatHistory.ts`, `localStorage`), server không lưu. Giữ 40 tin gần nhất cùng tiêu chí đang tìm và mã sự kiện vừa xem, nên tải lại trang vẫn hỏi nối tiếp được. Quá 24 giờ kể từ câu trả lời cuối thì xoá ở lần mở trang sau; bấm "Hỏi lại từ đầu" hoặc đăng xuất (`clearSession`) thì xoá ngay, kể cả ở tab khác. Thẻ sự kiện lấy lại là dữ liệu lúc lưu, nên giao diện ghi rõ giá và số vé có thể đã đổi. Đổi dạng `ChatMessage` thì tăng số phiên bản trong khoá.
 
 ## Không được phá
 
@@ -67,4 +68,4 @@ BASE_URL=http://localhost:5000/api node tests/eval-assistant.cjs
 BASE_URL=http://localhost:5000/api node tests/eval-assistant.cjs --only=1,6,15
 ```
 
-15 hội thoại gồm 19 câu, cách nhau 6,5 giây. Mỗi hội thoại bắt đầu với `previous: null`, sau đó giữ tiêu chí như client. Chấm cách hiểu từng câu, không phụ thuộc danh sách sự kiện cụ thể. Câu 3 nhận 422 vẫn tính đạt và ghi chú Google chặn. Có câu sai thì thoát với mã 1.
+15 hội thoại gồm 19 câu, cách nhau 6,5 giây. Mỗi hội thoại bắt đầu với `previous: null`, sau đó giữ tiêu chí và `eventId` như client. Chấm cách hiểu từng câu, không phụ thuộc danh sách sự kiện cụ thể. Câu 3 nhận 422 vẫn tính đạt và ghi chú Google chặn. Có câu sai thì thoát với mã 1.

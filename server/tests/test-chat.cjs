@@ -13,7 +13,7 @@ const { randomUUID } = require('node:crypto');
 const prisma = require('../src/utils/prisma').default;
 const groups = require('./organization-fixtures.cjs').organizationFixtures(prisma);
 const { criteriaSchema, keywordCriteria, thisWeekend, understandQuestion, understandByKeywords, locationNames, relaxCriteria,
-  criteriaFilters, withoutFilter, describeCriteria, describeNoMatch, describeMissingName, matchEventsByName, smallTalkReply, quoteDescription, isClearAgain } = require('../src/utils/eventAssistant');
+  criteriaFilters, withoutFilter, describeCriteria, describeNoMatch, describeMissingName, matchEventsByName, smallTalkReply, quoteDescription, isClearAgain, readFollowUp } = require('../src/utils/eventAssistant');
 
 const { answerKey, rememberAnswer } = require('../src/utils/assistantCache');
 const { redisClient, cacheClient } = require('../src/config/redis');
@@ -183,6 +183,20 @@ async function unitTests() {
     assert.equal(isClearAgain('tiếc ghê', criteriaSchema.parse({})), false);
     assert.equal(isClearAgain('tiếc ghê', null), false);
   });
+  await check('hỏi tiếp về sự kiện vừa xem: câu rõ ràng không cần AI, câu có tên hay điều kiện khác thì để AI đọc', () => {
+    const jazz = { title: 'Đêm Jazz', ended: false };
+    for (const [text, details] of [
+      ['còn vé không', []], ['giá bao nhiêu', []], ['còn bao nhiêu vé', []], ['ở đâu thế', []], ['mấy giờ bắt đầu', []],
+      ['sự kiện đó còn vé vip không', []], ['thế có gửi xe không', ['gửi xe']], ['trẻ em vào được không', ['trẻ em']], ['nên mặc gì', ['trang phục']],
+    ]) assert.deepEqual(readFollowUp(text, jazz), { kind: 'event', name: 'Đêm Jazz', categories: [], details, same: true }, text);
+    for (const text of ['sự kiện nào còn vé', 'vé của tôi ở đâu', 'đêm trịnh còn vé không', 'ở Huế còn vé không', 'cuối tuần có gì',
+      'giá rẻ nhất', 'có hoàn tiền không', 'cho trẻ em thì có gì', 'được mua bao nhiêu vé', 'workshop giá bao nhiêu', 'không'])
+      assert.equal(readFollowUp(text, jazz), null, text);
+    assert.equal(readFollowUp('còn vé không', null), null);
+    assert.equal(isClearAgain('bao giờ tổ chức lại', null, { ...jazz, ended: true }), true);
+    assert.equal(isClearAgain('bao giờ tổ chức lại', criteriaSchema.parse({ past: true }), jazz), false);
+    assert.notEqual(answerKey('có đông không', null, '2026-12-29', jazz), answerKey('có đông không', null, '2026-12-29'));
+  });
   await check('trích mô tả theo từ cùng chủ đề khi không có đúng từ khách hỏi', () => {
     const text = 'Ngắm sao trên đồi.\nVui lòng mang theo áo khoác ấm và giày thể thao. Có bãi giữ xe máy.\nMặc dù trời lạnh vẫn rất vui.';
     assert.deepEqual(quoteDescription(text, ['trang phục', 'quần áo']), ['Vui lòng mang theo áo khoác ấm và giày thể thao.']);
@@ -296,6 +310,22 @@ async function geminiTests() {
         assert.deepEqual(await understandQuestion('còn vé?', null), { kind: 'search', criteria: criteriaSchema.parse(result) });
       }
     });
+    await check('AI nhận ra câu hỏi tiếp về sự kiện vừa xem, tên khác thì không gán nhầm', async () => {
+      const focus = { title: 'Đêm Jazz Sông Hàn', ended: false };
+      const event = { ...result, intent: 'event', eventName: null, sameEvent: true, details: ['đông'] };
+      let input;
+      global.fetch = async (_url, init) => { input = JSON.parse(init.body).input; return reply(event); };
+      const same = { kind: 'event', name: focus.title, categories: [], details: ['đông'], same: true };
+      assert.deepEqual(await understandQuestion('chỗ đó có đông lắm không', null, focus), same);
+      assert.match(input, /Sự kiện vừa xem: "Đêm Jazz Sông Hàn"/);
+      global.fetch = async () => reply({ ...event, eventName: 'đêm jazz sông hàn' });
+      assert.deepEqual(await understandQuestion('đêm jazz sông hàn đông không', null, focus), same);
+      global.fetch = async () => reply({ ...event, eventName: 'Đêm Trịnh' });
+      assert.equal((await understandQuestion('thế đêm trịnh', null, focus)).same, undefined);
+      // Không có sự kiện nào vừa xem mà AI vẫn báo true thì bỏ qua.
+      global.fetch = async () => reply(event);
+      assert.equal((await understandQuestion('có đông không', null)).kind, 'search');
+    });
     await check('câu hỏi quy định chỉ nhận mã có trong tài liệu', async () => {
       global.fetch = async () => reply({ ...result, intent: 'help', faq: ['hoan-tien', 'bia-ra', 'hoan-tien'] });
       assert.deepEqual(await understandQuestion('hoàn tiền sao', null), { kind: 'help', faq: ['hoan-tien'] });
@@ -366,9 +396,9 @@ async function quotaTests() {
     return gemini();
   };
   const found = { intent: 'search', categories: ['THEATER'], keywords: [], location: 'Cần Thơ', from: null, to: null, minPrice: null, maxPrice: null, sort: 'soonest' };
-  const send = async (message, previous = null) => {
+  const send = async (message, previous = null, eventId = null) => {
     const res = await saved.fetch(`http://127.0.0.1:${server.address().port}/chat`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message, previous }),
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message, previous, eventId }),
     });
     return { status: res.status, body: await res.json() };
   };
@@ -458,6 +488,36 @@ async function quotaTests() {
       const back = await make(8);
       const again = await say('bao giờ tổ chức lại');
       assert.deepEqual([again.reply, again.events.map(event => event.id), again.criteria], ['Có 1 sự kiện đã qua sắp mở lại:', [back.id], null]);
+      assert.equal(calls, 0);
+    });
+    await resetMinute();
+    await check('hỏi tiếp về sự kiện vừa xem thì tra đúng mã đó, không tốn lượt, không lộ sự kiện ẩn', async () => {
+      const title = `Nhớ ${stamp}`;
+      const make = (days, extra = {}) => prisma.event.create({ data: {
+        slug: `chat-${randomUUID()}`, title, location: 'Nơi thử', category: 'OTHER', organizerId: user.id, organizationId, description: 'Có bãi giữ xe máy.',
+        startTime: new Date(Date.now() + days * 86400000), endTime: new Date(Date.now() + days * 86400000 + 3600000), ...extra,
+      } });
+      const [first, second, sandbox, cancelled] = [await make(4), await make(9), await make(4, { isSandbox: true }), await make(4, { cancelledAt: new Date() })];
+      const parking = await send('thế có gửi xe không', null, second.id);
+      assert.deepEqual(parking.body.events.map(row => row.id), [second.id]);
+      assert.ok(parking.body.reply.startsWith(`Mô tả của ban tổ chức có nhắc tới việc này:\n“Có bãi giữ xe máy.”\n\n${title}:`), parking.body.reply);
+      assert.deepEqual((await send('còn vé không', null, first.id)).body.events.map(row => row.id), [first.id]);
+      assert.equal(calls, 0);
+      const ended = await make(-5);
+      assert.match((await send('còn vé không', null, ended.id)).body.reply, /đã kết thúc lúc/);
+      const again = await send('bao giờ tổ chức lại', null, ended.id);
+      assert.deepEqual([again.body.reply, again.body.events.map(row => row.id)], ['Có 1 sự kiện đã qua sắp mở lại:', [first.id]]);
+      const lonely = await make(-5, { title: `Lẻ ${stamp}` });
+      assert.ok((await send('tiếc quá', null, lonely.id)).body.reply.startsWith(`Tiếc quá! Lẻ ${stamp} chưa có lịch mở lại.`));
+      assert.equal(calls, 0);
+      // Mã lạ, sự kiện thử hoặc đã huỷ: coi như chưa xem sự kiện nào.
+      for (const id of [sandbox.id, cancelled.id, randomUUID(), 'khong-phai-ma']) {
+        const known = answerKey('còn vé không', null);
+        await rememberAnswer(known, { kind: 'about' });
+        const { body } = await send('còn vé không', null, id);
+        assert.match(body.reply, /^Mình là trợ lý tự động/, id);
+        await cacheClient.del(known);
+      }
       assert.equal(calls, 0);
     });
     await resetMinute();
