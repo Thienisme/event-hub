@@ -11,7 +11,8 @@ Thanh toán VNPay/MoMo ở chế độ sandbox, demo có thêm nút thanh toán 
 ## Tính năng
 
 - **Khách hàng:** tìm và lọc sự kiện, phòng chờ ảo khi mở bán vé hot, mua nhiều loại vé trong một đơn, giữ chỗ 10 phút, thanh toán VNPay/MoMo, mã giảm giá, danh sách chờ khi hết vé, email vé và nhắc lịch, QR động đổi mỗi 30 giây, chuyển nhượng vé.
-- **Nhà tổ chức:** quản lý sự kiện và loại vé, mã giảm giá, nhân viên soát vé, soát vé bằng camera, danh sách khách tham dự (xuất CSV, gửi email), bảng điều khiển doanh thu, huỷ sự kiện và theo dõi hoàn tiền.
+- **Trợ lý AI:** hỏi bằng câu thường ("cuối tuần này ở Đà Nẵng có gì dưới 500k?"), hỏi tiếp về sự kiện vừa xem, hỏi quy định mua vé và hoàn tiền.
+- **Nhà tổ chức:** làm việc theo nhóm với vai trò riêng (chủ nhóm, quản lý, kế toán, marketing), quản lý sự kiện và loại vé, mã giảm giá, nhân viên soát vé, soát vé bằng camera, danh sách khách tham dự (xuất CSV, gửi email), bảng điều khiển doanh thu, huỷ sự kiện và theo dõi hoàn tiền.
 - **Quản trị:** đổi vai trò, khoá tài khoản (có hiệu lực ngay ở request kế tiếp), nhật ký thao tác.
 
 ## Điểm kỹ thuật
@@ -28,6 +29,7 @@ Mỗi chốt chặn có test tích hợp riêng; nhiều test đã được ki�
 | Chuyển nhượng tranh chấp với soát vé | Đổi người giữ và sinh mã mới trong cùng một `updateMany` có điều kiện |
 | Token bị lộ hoặc quyền cũ còn trong token | Access token 15 phút, refresh token xoay vòng trong cookie HttpOnly, phát hiện dùng lại; `tokenVersion` thu hồi mọi phiên; role đọc từ DB |
 | Tải đọc cao, nhiều instance | Cache Redis có version, single-flight, Redis lỗi thì đọc thẳng DB; rate limit dùng chung qua Redis |
+| Trợ lý AI bịa giá, bịa sự kiện hoặc hết lượt | Gemini chỉ phân loại câu hỏi thành JSON; server kiểm lại bằng Zod, tự truy vấn DB và tự viết câu trả lời; AI bận thì tìm theo từ khoá |
 | Ảnh tải lên độc hại | Nhận diện bằng magic bytes, encode lại WEBP, bỏ metadata, chặn pixel bomb |
 
 ## Kiến trúc
@@ -40,6 +42,7 @@ flowchart LR
   S --> P[VNPay / MoMo]
   P -->|IPN| S
   S --> E[Brevo email]
+  S --> G[Gemini<br/>phân loại câu hỏi]
   S -.->|lỗi| SE[Sentry]
 ```
 
@@ -64,7 +67,7 @@ event-hub/
 │   ├── prisma/          # Schema, migration, seed
 │   ├── tests/           # Test tích hợp (gọi API thật)
 │   └── load-tests/      # k6 và script tái hiện tranh chấp vé
-├── docs/                # Thiết kế thanh toán, phòng chờ ảo, lộ trình, sổ tay DevOps
+├── docs/                # Thiết kế thanh toán, phòng chờ ảo, trợ lý AI, sổ tay DevOps
 ├── deploy/              # Môi trường, deploy Render + TiDB, backup
 ├── Dockerfile           # Image production
 ├── docker-compose.yml   # MySQL + Redis cho dev
@@ -102,8 +105,8 @@ Sinh `JWT_SECRET`: `node -e "console.log(require('crypto').randomBytes(32).toStr
 Test tích hợp gọi API thật và **ghi vào database**, chỉ chạy trên database dev hoặc database tạm.
 
 ```bash
-cd server && npm run test:all                                  # 30 bộ test, cần server đang chạy
-cd client && E2E_API_URL=http://localhost:5000/api npm run test:e2e   # 19 test Playwright
+cd server && npm run test:all                                  # 35 bộ test, cần server đang chạy
+cd client && E2E_API_URL=http://localhost:5000/api npm run test:e2e   # 34 test Playwright
 ```
 
 CI chạy cả ba nhóm (test tích hợp server, build client, E2E) với MySQL và Redis thật trên mỗi pull request. `main` có branch protection: CI chưa xanh thì không merge được.
@@ -114,11 +117,12 @@ CI chạy cả ba nhóm (test tích hợp server, build client, E2E) với MySQL
 |---|---|
 | [docs/PAYMENTS.md](docs/PAYMENTS.md) | Luồng VNPay/MoMo, mã giảm giá, danh sách chờ |
 | [docs/WAITING-ROOM.md](docs/WAITING-ROOM.md) | Thiết kế phòng chờ ảo |
+| [docs/CHAT.md](docs/CHAT.md) | Trợ lý AI: luồng xử lý và giới hạn lượt |
+| [docs/ORGANIZATIONS.md](docs/ORGANIZATIONS.md) | Nhóm ban tổ chức, vai trò và quyền |
 | [DESIGN.md](DESIGN.md) | Hệ thiết kế giao diện |
 | [deploy/ENVIRONMENTS.md](deploy/ENVIRONMENTS.md) | Môi trường, biến, seed, backup, xử lý sự cố |
 | [deploy/cloud/README.md](deploy/cloud/README.md) | Các bước deploy Render + TiDB lần đầu |
 | [docs/DEVOPS-HOC-TAP.md](docs/DEVOPS-HOC-TAP.md) | Sổ tay CI/CD và các sự cố đã gặp |
-| [docs/ROADMAP.md](docs/ROADMAP.md) | Lộ trình và việc còn lại |
 | [AGENTS.md](AGENTS.md) | Quy ước code và kiến trúc chi tiết (cho người và AI cùng làm) |
 
 ## Giới hạn

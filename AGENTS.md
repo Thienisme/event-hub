@@ -7,7 +7,7 @@ Hệ thống bán vé sự kiện: `client/` (Vue 3, Pinia, Tailwind, shadcn-vue
 ## Luật cho AI
 
 - **Không đọc:** `.env*` (chứa mật khẩu thật), `backups/` (dump database thật), `**/package-lock.json`, `**/dist/`, `node_modules/`.
-- `PROJECT_NOTES.md`, `TRICK.md` và `docs/PHONG-VAN.md` là ghi chú học riêng của chủ dự án, chỉ có ở máy (không nằm trong repo). **Không đọc nguyên**: cần lý do thiết kế thì tìm mục bằng `grep -n '^##' PROJECT_NOTES.md` rồi chỉ đọc khoảng dòng đó. Chúng có thể lệch với code: **lấy code làm chuẩn**. Không commit các file này.
+- `PROJECT_NOTES.md`, `TRICK.md`, `docs/PHONG-VAN.md` và `docs/GHI-CHU-RIENG.md` là ghi chú học riêng của chủ dự án, chỉ có ở máy (không nằm trong repo). **Không đọc nguyên**: cần lý do thiết kế thì tìm mục bằng `grep -n '^##' PROJECT_NOTES.md` rồi chỉ đọc khoảng dòng đó. Chúng có thể lệch với code: **lấy code làm chuẩn**. Không commit các file này.
 - Không commit, push hay tạo nhánh nếu người giao việc không yêu cầu. Chỉ sửa đúng các file được giao.
 - Không chạy test trên database thật hoặc TiDB production (xem mục Test).
 - `docs/DEVOPS-HOC-TAP.md` là sổ tay học CI/CD và deploy của chủ dự án (kèm sự cố đã gặp). Gặp sự cố CI/deploy mới đáng nhớ thì thêm một dòng vào mục 4 của file đó.

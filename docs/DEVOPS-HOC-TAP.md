@@ -1,7 +1,7 @@
 # Sổ tay DevOps: học từ chính dự án Event Hub
 
 Ghi lại những gì đã làm để đưa Event Hub lên Internet, **vì sao làm vậy**, và **các sự cố thật đã gặp**.
-Đọc theo thứ tự từ trên xuống. Cuối file có câu hỏi phỏng vấn và bài tập tự làm.
+Đọc theo thứ tự từ trên xuống.
 
 Tra cứu nhanh môi trường và biến: [`deploy/ENVIRONMENTS.md`](../deploy/ENVIRONMENTS.md).
 Hướng dẫn deploy từng bước: [`deploy/cloud/README.md`](../deploy/cloud/README.md).
@@ -14,7 +14,7 @@ Hướng dẫn deploy từng bước: [`deploy/cloud/README.md`](../deploy/cloud
  ① Code trên nhánh feat/...
         │ git push + mở Pull Request
         ▼
- ② GitHub Actions chạy ci.yml (CI): máy ảo trắng → dựng MySQL, Redis → ~20 bộ test → build client → ✅/❌ trên PR (~3,5 phút)
+ ② GitHub Actions chạy ci.yml (CI): máy ảo trắng → dựng MySQL, Redis → 35 bộ test → build client → ✅/❌ trên PR (~3,5 phút)
         │ Merge vào main (branch protection: chỉ merge được khi ✅)
         ▼
  ③ GitHub gửi webhook cho Render: "main vừa có commit mới"
@@ -165,32 +165,3 @@ docker build -t ten:tag .                     # build image theo Dockerfile
 # Kiểm tra web thật
 curl https://eventhub.truongvanthi3n.cv/api/health
 ```
-
----
-
-## 8. Câu hỏi phỏng vấn tự luyện
-
-1. CI và CD khác nhau thế nào? Dự án của bạn CI chạy ở đâu, CD chạy ở đâu?
-2. Vì sao không ghi mật khẩu database vào code? Bạn quản lý bí mật thế nào khi repo public?
-3. Khi merge vào `main`, chuyện gì xảy ra từng bước cho tới khi người dùng thấy bản mới?
-4. Zero-downtime deploy là gì? Health check đóng vai trò gì?
-5. Vì sao ảnh không lưu trên ổ đĩa server mà lưu trong database? Nhược điểm của cách đó?
-6. Migration chạy lúc nào? Nếu migration lỗi thì người dùng có bị ảnh hưởng không?
-7. Bạn đã gặp lỗi deploy nào và debug thế nào? (Kể sự cố P1000 hoặc dấu cách trong file env.)
-8. Backup của bạn thế nào? Làm sao biết bản backup dùng được?
-9. Push-based deploy (GitHub đẩy vào server qua SSH) khác pull-based (server tự kéo bản mới) thế nào?
-10. Vì sao dịch vụ "tương thích MySQL" vẫn có thể làm hỏng app? Cho ví dụ.
-11. CI của bạn từng chậm thế nào, bạn tìm nguyên nhân và sửa ra sao? (Kể sự cố 9: đo từng bước, rate limit, biến môi trường.)
-12. Branch protection là gì? Vì sao cần nó khi đã có CI?
-13. Vì sao không nên dựa vào cron của GitHub Actions cho việc cần đúng giờ?
-
----
-
-## 9. Bài tập tự làm
-
-- [x] Bật **branch protection** cho `main`: bắt buộc CI ✅ mới cho merge (Settings → Branches). Sau đó CI không chỉ là tín hiệu mà là cái khoá. *(Đã làm 17/11/2026, xem mục 2.7.)*
-- [ ] Thêm `buildFilter` vào `render.yaml` để thay đổi chỉ ở `docs/`, `*.md` không kích hoạt deploy.
-- [ ] Tự chạy backup và thử khôi phục vào `eventhub_verify`, đối chiếu số dòng.
-- [ ] Cố tình làm một deploy lỗi (ví dụ đổi tạm `DATABASE_URL` sai) rồi đọc log, xác nhận Render giữ bản cũ; sau đó sửa lại.
-- [ ] Viết backup tự động hằng đêm bằng GitHub Actions (dùng GitHub Secrets cho `DATABASE_URL`).
-- [ ] So sánh PaaS (Render) với tự quản server (VPS + Caddy + SSH). Bộ file VPS cũ đã gỡ khỏi repo ngày 2026-12-03, xem lại bằng `git show 5e5dbae:deploy/README.md`.
