@@ -296,6 +296,21 @@ const AGAIN = /\b((to chuc|mo|dien|dien ra|co) lai|tuong tu|(giong|nhu) (vay|the
 /** "tiếc" bỏ dấu trùng với "tiệc". */
 export const isRegret = (message: string) => /\btiec\b/.test(plain(message)) && !/tiệc/i.test(message.normalize('NFC'));
 
+const AGAIN_FILLER = new Set([...FILLER, ...'bao luc khi lan nua cai qua chung do kia roi thi khac chua se'.split(' ')]);
+const ASKING = /\b(khong|ko|nao|gi|bao nhieu|bao gio|may gio|o dau|con ve)\b/;
+/**
+ * Câu nối tiếp chắc chắn là tiếc hoặc hỏi bao giờ có lại: đáp luôn, không gọi AI (AI hay xếp câu than tiếc
+ * vào "other"). Câu có thêm điều kiện, tên sự kiện hoặc ý hỏi khác thì để AI đọc.
+ */
+export function isClearAgain(message: string, previous: SearchCriteria | null): boolean {
+  if (!previous?.past) return false;
+  const text = plain(message);
+  const criteria = keywordCriteria(message, vietnamToday());
+  if (criteria && criteriaFilters(criteria).length) return false;
+  if (AGAIN.test(text)) return wordsOf(text.replace(AGAIN, ' ').replace(/\btiec\b/, ' ')).every(word => AGAIN_FILLER.has(word));
+  return isRegret(message) && !ASKING.test(text);
+}
+
 /** Hiểu câu hỏi bằng từ khoá. Cụm từ khớp dài nhất thắng: "hết vé thì" rõ nghĩa hơn "vé". */
 export function understandByKeywords(message: string, today = vietnamToday(), previous: SearchCriteria | null = null): Understanding {
   const text = plain(message);
@@ -440,10 +455,26 @@ const mentions = (text: string | null, words: string[]) => {
   });
 };
 
-/** Trích nguyên văn các câu trong mô tả có nhắc tới điều khách hỏi, tối đa 3 câu. */
-export const quoteDescription = (description: string | null, details: string[]): string[] =>
-  (description ?? '').split(/\n+|(?<=[.!?])\s+/).map(line => line.trim())
-    .filter(line => line && mentions(line, details)).slice(0, 3).map(line => (line.length > 300 ? `${line.slice(0, 299)}…` : line));
+/** Điều hay được hỏi về sự kiện: [cách khách hỏi (bỏ dấu), các cách ban tổ chức hay viết trong mô tả]. */
+const DETAIL_TOPICS: Array<[RegExp, string[]]> = [
+  [/\b(trang phuc|quan ao|an mac|^mac$|mac (gi|do)|dress ?code|ao|giay)\b/, ['trang phục', 'áo khoác', 'áo dài', 'áo ấm', 'giày', 'dép', 'mũ', 'nón', 'dress code']],
+  [/\b((gui|do|dau|giu|bai) (do )?(xe|o to)|parking)\b/, ['gửi xe', 'đỗ xe', 'đậu xe', 'giữ xe', 'bãi xe', 'bãi đỗ', 'bãi giữ xe']],
+  [/\b(tre (em|con|nho)|con nit|thieu nhi|em be|do tuoi)\b/, ['trẻ em', 'trẻ nhỏ', 'thiếu nhi', 'em bé', 'gia đình', 'lứa tuổi', 'độ tuổi', 'tuổi trở lên']],
+  [/\b(do an|thuc an|an uong|do uong|nuoc uong)\b/, ['đồ ăn', 'thức ăn', 'ăn uống', 'đồ uống', 'nước uống', 'ẩm thực', 'ăn nhẹ']],
+];
+
+/**
+ * Trích nguyên văn các câu trong mô tả có nhắc tới điều khách hỏi, tối đa 3 câu.
+ * Không câu nào chứa đúng từ khách dùng thì thử các từ cùng chủ đề ("trang phục" → "áo khoác").
+ */
+export function quoteDescription(description: string | null, details: string[]): string[] {
+  const lines = (description ?? '').split(/\n+|(?<=[.!?])\s+/).map(line => line.trim()).filter(Boolean);
+  const quote = (words: string[]) => lines.filter(line => mentions(line, words)).slice(0, 3)
+    .map(line => (line.length > 300 ? `${line.slice(0, 299)}…` : line));
+  const exact = quote(details);
+  if (exact.length) return exact;
+  return quote(DETAIL_TOPICS.filter(([asked]) => details.some(detail => asked.test(plain(detail)))).flatMap(([, words]) => words));
+}
 
 /** 2 = có trong tên, 1 = chỉ có trong mô tả, 0 = không nhắc tới. */
 export const keywordRank = (event: EventText, keywords: string[], specific: string[]) =>

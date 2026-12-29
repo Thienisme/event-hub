@@ -7,7 +7,7 @@ import { parseEventFilters } from '../utils/eventFilters';
 import { locationWhere, plain } from '../utils/places';
 import { answerKey, recallAnswer, rememberAnswer } from '../utils/assistantCache';
 import {
-  ABOUT_REPLY, COMPLAINT_REPLY, PRAISE_REPLY, isRegret, criteriaFilters, criteriaSchema, describeCriteria, describeMissingName, describeNoMatch, faqAnswers, relaxCriteria,
+  ABOUT_REPLY, COMPLAINT_REPLY, PRAISE_REPLY, isClearAgain, isRegret, criteriaFilters, criteriaSchema, describeCriteria, describeMissingName, describeNoMatch, faqAnswers, relaxCriteria,
   keywordCriteria, keywordRank, matchEventsByName, priceLabel, quoteDescription, specificKeywords, smallTalkReply, understandByKeywords, understandQuestion, vietnamToday, withoutFilter,
   type FilterKey, type SearchCriteria, type Understanding,
 } from '../utils/eventAssistant';
@@ -82,6 +82,10 @@ const NO_EVENTS = { criteria: null, summary: '', filters: [], events: [], total:
 export const recallSameQuestion = async (req: Request, res: Response, next: NextFunction) => {
   const smallTalk = smallTalkReply(req.body.message);
   if (smallTalk) return res.json({ reply: smallTalk, ...NO_EVENTS });
+  if (isClearAgain(req.body.message, req.body.previous)) {
+    res.locals.recalled = { kind: 'again' } satisfies Understanding;
+    return next();
+  }
   if (aiProvider() === 'gemini') {
     res.locals.answerKey = answerKey(req.body.message, req.body.previous);
     res.locals.recalled = await recallAnswer(res.locals.answerKey);
@@ -175,7 +179,7 @@ function describeDetails({ title, description }: ChatRow, details: string[]) {
   if (!details.length) return '';
   const quotes = quoteDescription(description, details);
   return quotes.length ? `Mô tả của ban tổ chức có nhắc tới việc này:\n${quotes.map(quote => `“${quote}”`).join('\n')}\n\n`
-    : `Ban tổ chức chưa ghi gì về “${details[0]}” trong mô tả của ${title}.\n\n`;
+    : `Mình không tìm thấy “${details[0]}” trong mô tả của ${title}, bạn xem kỹ hơn ở trang sự kiện nhé.\n\n`;
 }
 
 async function answerEvent({ name, categories, details }: Extract<Understanding, { kind: 'event' }>) {
